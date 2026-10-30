@@ -2,6 +2,8 @@
 
 **[Try the live demo → pdf.tanbirahmod.com](https://pdf.tanbirahmod.com)**
 
+![How Get Margin works: open a PDF, edit it in your browser, and download it](docs/images/how-it-works.png)
+
 Get Margin is a free, private **online PDF editor** that runs
 entirely in your browser. Edit PDF text, annotate, highlight, sign, fill PDF
 forms, redact, reorder pages, compress and export — with **no upload, no
