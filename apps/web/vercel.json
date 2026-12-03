@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "cleanUrls": true,
   "trailingSlash": false,
+  "rewrites": [{ "source": "/:page([a-z0-9-]+)", "destination": "/:page.html" }],
   "headers": [
     {
       "source": "/assets/(.*)",

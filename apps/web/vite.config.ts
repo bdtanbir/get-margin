@@ -15,7 +15,9 @@ import { renderHome, renderTool, renderSitemap } from './src/seo/render'
  * Every page is the SAME app shell -- same bundle, same working editor --
  * with its own <head>, <h1> and explanatory text written in as static
  * HTML, so search engines read it without running JavaScript. Vercel's
- * `cleanUrls` serves `/merge-pdf` from `merge-pdf.html`.
+ * `rewrites` in vercel.json serves `/merge-pdf` from `merge-pdf.html` (a rewrite, not
+ * `cleanUrls`, so real .html files such as Google's verification file are
+ * served as-is instead of being redirected).
  *
  * The sitemap is generated from the same list, so it can never name a page
  * that was not built.
