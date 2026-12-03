@@ -3,7 +3,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, viewport-fit=cover" />
-    <title>get-margin</title>
+    <!--
+      Title, description, canonical, Open Graph and JSON-LD are written into
+      this block at build time from src/seo/pages.ts -- once for this page and
+      once more for every /<tool> page. See the seoPages plugin in vite.config.ts.
+    -->
+    <!--seo:head--><title>Free PDF Editor Online</title><!--/seo:head-->
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <!--
       iOS reads this and ignores the manifest's icons entirely, which is why
@@ -32,7 +37,8 @@
     </script>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app"><!--seo:hero--><!--/seo:hero--></div>
+    <!--seo:content--><!--/seo:content-->
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

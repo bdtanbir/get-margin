@@ -22,8 +22,10 @@ import { useDialogsStore } from '@/stores/dialogs'
 import RestorePrompt from '@/features/document/RestorePrompt.vue'
 import CommandPalette from '@/features/command/CommandPalette.vue'
 import AutoUpdate from '@/features/pwa/AutoUpdate.vue'
+import { useLandingPage } from '@/seo/useLandingPage'
 
 useTheme()
+useLandingPage()
 const { isDesktop } = useShell()
 const doc = useDocumentStore()
 const dialogs = useDialogsStore()

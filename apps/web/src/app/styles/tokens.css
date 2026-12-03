@@ -102,9 +102,19 @@
   body {
     @apply bg-canvas text-text font-sans antialiased;
     margin: 0;
-    /* The workspace scrolls internally; the page itself never does. */
+  }
+  /*
+    The workspace scrolls internally; with a document open the page itself
+    never does. With NO document open the page scrolls, because the
+    explanatory text, FAQ and tool links (#seo-content, src/seo/render.ts)
+    sit below the drop zone. `data-doc-open` is set by useLandingPage.ts.
+  */
+  html[data-doc-open] body {
     overflow: hidden;
     overscroll-behavior: none;
+  }
+  html[data-doc-open] #seo-content {
+    display: none;
   }
   :focus-visible {
     outline: 2px solid var(--color-focus);

@@ -3,6 +3,53 @@ import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { fileURLToPath } from 'node:url'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import type { Plugin } from 'vite'
+import { TOOL_PAGES, toolPageForPath } from './src/seo/pages'
+import { renderHome, renderTool, renderSitemap } from './src/seo/render'
+
+/**
+ * Crawlable HTML for the homepage and one `/<slug>.html` per tool page,
+ * plus `public/sitemap.xml`, all from the single list in `src/seo/pages.ts`.
+ *
+ * Every page is the SAME app shell -- same bundle, same working editor --
+ * with its own <head>, <h1> and explanatory text written in as static
+ * HTML, so search engines read it without running JavaScript. Vercel's
+ * `cleanUrls` serves `/merge-pdf` from `merge-pdf.html`.
+ *
+ * The sitemap is generated from the same list, so it can never name a page
+ * that was not built.
+ */
+function seoPages(): Plugin {
+  return {
+    name: 'margin:seo-pages',
+    enforce: 'post',
+    transformIndexHtml(html, ctx) {
+      // In dev, render the tool page for the URL being served, so
+      // `/merge-pdf` can be checked without a build.
+      const page = ctx.originalUrl ? toolPageForPath(ctx.originalUrl.split('?')[0]) : undefined
+      return page ? renderTool(html, page) : renderHome(html)
+    },
+    generateBundle(_options, bundle) {
+      const index = bundle['index.html']
+      if (!index || index.type !== 'asset') throw new Error('seo: index.html missing from bundle')
+      const html = String(index.source)
+      for (const page of TOOL_PAGES) {
+        this.emitFile({ type: 'asset', fileName: `${page.slug}.html`, source: renderTool(html, page) })
+      }
+    },
+    /**
+     * `public/sitemap.xml` is committed so it is visible in the repo, and
+     * rewritten here on every build so it cannot drift from the page list.
+     * `test/seo/pages.test.ts` fails if the committed copy is stale.
+     */
+    buildStart() {
+      const file = fileURLToPath(new URL('./public/sitemap.xml', import.meta.url))
+      const xml = renderSitemap()
+      if (!existsSync(file) || readFileSync(file, 'utf8') !== xml) writeFileSync(file, xml)
+    },
+  }
+}
 
 /**
  * Brand colours for the manifest, as hex.
@@ -20,6 +67,7 @@ export default defineConfig({
   plugins: [
     vue(),
     tailwindcss(),
+    seoPages(),
     VitePWA({
       /**
        * `prompt`, not `autoUpdate`: `autoUpdate` reloads the moment a new

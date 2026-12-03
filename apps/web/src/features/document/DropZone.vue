@@ -8,6 +8,7 @@ import { MAX_BYTES, MAX_PAGES } from '@/lib/limits'
 import PrivacyPage from './PrivacyPage.vue'
 import ToolsGuide from '@/features/help/ToolsGuide.vue'
 import MadeBy from '@/ui/MadeBy.vue'
+import { HOME, toolPageForPath } from '@/seo/pages'
 
 const doc = useDocumentStore()
 const privacyOpen = ref(false)
@@ -18,6 +19,14 @@ const privacyOpen = ref(false)
  * would be unreachable from the one screen a visitor actually starts on.
  */
 const toolsOpen = ref(false)
+/**
+ * The page's one <h1>. The same text is prerendered into the static HTML
+ * (src/seo/render.ts) that this component replaces on mount, so crawlers
+ * and visitors see the same heading for `/` and for each `/<tool>` page.
+ */
+const landing = toolPageForPath(location.pathname)
+const heading = landing?.h1 ?? HOME.h1
+const tagline = landing?.tagline ?? HOME.tagline
 const zone = ref<HTMLElement | null>(null)
 const input = ref<HTMLInputElement | null>(null)
 
@@ -70,11 +79,8 @@ function onInput(e: Event): void {
         hand over a contract or a passport scan wants to know first.
       -->
       <div class="space-y-1.5">
-        <h2 class="text-xl font-semibold tracking-tight">Edit a PDF, privately</h2>
-        <p class="text-[13px] text-text-muted">
-          Annotate, sign, reorder and export — all in this browser tab.
-          Nothing is uploaded.
-        </p>
+        <h1 class="text-xl font-semibold tracking-tight">{{ heading }}</h1>
+        <p class="text-[13px] text-text-muted">{{ tagline }}</p>
         <p class="pt-1 text-[13px] text-text-muted">
           Drag a file here, or choose one from your device.
         </p>
