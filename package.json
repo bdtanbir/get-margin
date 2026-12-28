@@ -7,6 +7,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "dev": "pnpm --filter @margin/web dev",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:golden:update": "UPDATE_GOLDENS=1 vitest run",

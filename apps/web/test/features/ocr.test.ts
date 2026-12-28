@@ -356,10 +356,11 @@ describe('a ruled table', () => {
 describe('columns', () => {
   /** Words 40 wide, from each start. */
   const row = (y: number, ...starts: number[]) => ({
-    words: starts.map((x) => ({ text: `${x}`, confidence: 95, bbox: { x0: x, y0: y, x1: x + 40, y1: y + 10 } })),
+    words: starts.map((x) => ({ text: `w${x}`, confidence: 95, bbox: { x0: x, y0: y, x1: x + 40, y1: y + 10 } })),
     rowAttributes: { rowHeight: 12 },
+    bbox: { x0: starts[0], y0: y, x1: starts.at(-1)! + 40, y1: y + 10 },
   })
-  const order = (...lines: unknown[]) => inColumns(lines as never).map((l) => `${l.words[0]!.bbox.y0}:${l.words.map((w) => w.text).join(' ')}`)
+  const order = (...lines: unknown[]) => inColumns(lines as never).map((l) => `${l.words[0]!.bbox.y0}:${l.words.map((w) => w.text.slice(1)).join(' ')}`)
   const left = [0, 45, 90, 135], right = [220, 265, 310, 355]
 
   it('puts the columns of an article one after the other', () => {
@@ -379,6 +380,14 @@ describe('columns', () => {
     expect(inColumns(table as never)).toEqual(table)
     const text = [0, 20, 40].map((y) => row(y, ...left))
     expect(inColumns(text as never)).toEqual(text)
+  })
+
+  it('does not take a table for columns, nor go past a ruled one', () => {
+    const rows = [0, 20, 40].map((y) => row(y, ...left, ...right))
+    const numbers = rows.map((l) => ({ ...l, words: l.words.map((w, i) => (i > 4 ? { ...w, text: '9.00' } : w)) }))
+    expect(inColumns(numbers as never)).toEqual(numbers)
+    const below = [60, 80].map((y) => row(y, ...left, ...right))
+    expect(inColumns([...rows, ...below] as never, [{ xs: [0, 200, 400], ys: [-5, 15, 55] }])).toEqual([...rows, ...below])
   })
 })
 

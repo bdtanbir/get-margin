@@ -10,8 +10,9 @@ const FAINT = 40
  * The colour of the letters in a picture of a line: that of the pixels
  * least like the paper. Black when there is no picture or nothing on it.
  *
- * Only the strongest tenth, because at reading size most of a letter's
- * pixels are its soft edges, and an average of those is a washed-out grey.
+ * Only the strongest few, because at reading size most of a letter's pixels
+ * are its soft edges: small print came out a washed-out grey when a tenth of
+ * them were asked.
  */
 export function sampleInk(bitmap: (Bitmap & { scale: number }) | undefined, box: Rect): Color {
   if (!bitmap) return [0, 0, 0]
@@ -31,7 +32,7 @@ export function sampleInk(bitmap: (Bitmap & { scale: number }) | undefined, box:
     .filter((p) => p.d > FAINT)
     .sort((a, b) => b.d - a.d)
   if (far.length === 0) return [0, 0, 0]
-  const ink = far.slice(0, Math.ceil(far.length / 10)).map((p) => p.i)
+  const ink = far.slice(0, Math.max(3, Math.ceil(far.length / 50))).map((p) => p.i)
   return [median(ink, 0) / 255, median(ink, 1) / 255, median(ink, 2) / 255]
 }
 

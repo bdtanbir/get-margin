@@ -118,7 +118,7 @@ export async function startOcrEngine(languages: OcrLanguage[], signal: AbortSign
       }
       return {
         page: toOcrPage(
-          inCells(inColumns(lines), tables), image, languages,
+          inCells(inColumns(lines, image.tables), tables), image, languages,
           (text) => measureText(text, familyToWrite(text, FACE), 100) / 100,
         ),
         certainty: certainty(data),

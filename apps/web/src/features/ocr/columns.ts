@@ -1,4 +1,5 @@
 import type { Line } from 'tesseract.js'
+import type { RuledTable } from './tables'
 
 type Side = 'left' | 'right'
 type Gutter = { from: number; to: number }
@@ -39,9 +40,10 @@ function sideOf(line: Line, { from, to }: Gutter, side: Side): Line | undefined 
 /** Sentences that fill their column, as the cells of a table do not. */
 function isRunning(lines: Line[]): boolean {
   if (lines.length < LEAST_LINES) return false
+  const words = lines.map((l) => l.words.filter((w) => /\p{L}/u.test(w.text)).length)
   const ends = lines.map((l) => [l.words[0]!.bbox.x0, l.words.at(-1)!.bbox.x1] as const)
   const width = Math.max(...ends.map((e) => e[1])) - Math.min(...ends.map((e) => e[0]))
-  return median(lines.map((l) => l.words.length)) >= 3 && median(ends.map(([a, b]) => b - a)) > 0.7 * width
+  return median(words) >= 3 && median(ends.map(([a, b]) => b - a)) > 0.7 * width
 }
 
 /**
@@ -52,7 +54,23 @@ function isRunning(lines: Line[]): boolean {
  * the numbers in test tables it missed a quarter. Told to read straight
  * across it misses next to none, and this is what that costs.
  */
-export function inColumns(lines: Line[]): Line[] {
+export function inColumns(lines: Line[], tables: RuledTable[] = []): Line[] {
+  // What is above a ruled table is not in one column with what is below it.
+  const inside = (line: Line): number => tables.findIndex(({ ys }) => {
+    const y = (line.bbox.y0 + line.bbox.y1) / 2
+    return y > ys[0]! && y < ys.at(-1)!
+  })
+  const out: Line[] = []
+  for (let from = 0, to = 0; from < lines.length; from = to) {
+    const table = tables.length > 0 ? inside(lines[from]!) : -1
+    while (to < lines.length && (tables.length > 0 ? inside(lines[to]!) : -1) === table) to++
+    const part = lines.slice(from, to)
+    out.push(...(table < 0 ? apart(part) : part))
+  }
+  return out
+}
+
+function apart(lines: Line[]): Line[] {
   const out: Line[] = []
   for (let i = 0; i < lines.length;) {
     let best: { gutter: Gutter; end: number } | undefined
@@ -71,7 +89,7 @@ export function inColumns(lines: Line[]): Line[] {
         .map((side) => part.flatMap((l) => sideOf(l, best.gutter, side) ?? [])) as [Line[], Line[]]
       if (isRunning(left) && isRunning(right)) {
         // A third column is still inside the right-hand one.
-        out.push(...left, ...inColumns(right))
+        out.push(...left, ...apart(right))
         i = best.end
         continue
       }

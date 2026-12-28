@@ -188,6 +188,18 @@ test('what is in a ruled table is read, not taken for a drawing', async ({ page 
   const box = (await page.getByRole('img', { name: 'Page 1' }).boundingBox())!
   await page.mouse.click(box.x + (box.width * 459) / 595, box.y + (box.height * 230) / 842)
   await expect(page.locator('[contenteditable="true"]')).toHaveText('4,050.00')
+  await page.keyboard.press('Escape')
+
+  // The last column is at the edge of the page, and its toolbar still on it.
+  await page.getByRole('button', { name: 'Redact' }).first().click()
+  const at = (x: number): [number, number] => [box.x + (box.width * x) / 595, box.y + (box.height * 230) / 842]
+  await page.mouse.move(...at(440))
+  await page.mouse.down()
+  await page.mouse.move(...at(500), { steps: 6 })
+  await page.mouse.up()
+  const bar = (await page.locator('[data-markup-toolbar]').boundingBox())!
+  expect(bar.x + bar.width).toBeLessThanOrEqual(box.x + box.width + 1)
+  await page.locator('[data-redact]').click()
 })
 
 test('Bangla numbers are not taken for English ones when both languages are read', async ({ page }) => {

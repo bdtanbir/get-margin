@@ -7,6 +7,18 @@ const DOWN = 150
 /** A line may be broken by this many pixels, and wander by one. */
 const GAP = 4
 
+/** Anything darker than this part of the paper's brightness is ink. */
+export const INK = 0.72
+
+/** How bright the paper is: half of a page is brighter, or as bright. */
+export function paperOf(grey: Uint8Array): number {
+  const hist = new Uint32Array(256)
+  for (let i = 0; i < grey.length; i++) hist[grey[i]!]!++
+  let paper = 255
+  for (let left = grey.length / 2; paper > 0 && (left -= hist[paper]!) > 0;) paper--
+  return paper
+}
+
 /** Where the lines of one table are, left to right and top to bottom, in pixels. */
 export type RuledTable = { xs: number[]; ys: number[] }
 
@@ -56,11 +68,7 @@ function tablesOf(level: Run[], upright: Run[]): RuledTable[] {
  * line the letter stays. A page without such lines comes back untouched.
  */
 export function withoutRules(grey: Uint8Array, w: number, h: number): { grey: Uint8Array; tables: RuledTable[] } {
-  const hist = new Uint32Array(256)
-  for (let i = 0; i < grey.length; i++) hist[grey[i]!]!++
-  let paper = 255
-  for (let left = grey.length / 2; paper > 0 && (left -= hist[paper]!) > 0;) paper--
-  const dark = paper * 0.72
+  const paper = paperOf(grey), dark = paper * INK
 
   let out: Uint8Array | undefined
   /** `along` and `over` are the steps in the line's direction and across it. */

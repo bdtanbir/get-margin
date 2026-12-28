@@ -33,7 +33,12 @@ function seoPages(): Plugin {
       // In dev, render the tool page for the URL being served, so
       // `/merge-pdf` can be checked without a build.
       const page = ctx.originalUrl ? toolPageForPath(ctx.originalUrl.split('?')[0]) : undefined
-      return page ? renderTool(html, page) : renderHome(html)
+      const rendered = page ? renderTool(html, page) : renderHome(html)
+      // In dev the styles arrive with the scripts, after the page's text has
+      // been drawn without them. A build links the stylesheet by itself.
+      return ctx.server
+        ? rendered.replace('</head>', '<link rel="stylesheet" href="/src/app/styles/tokens.css"></head>')
+        : rendered
     },
     generateBundle(_options, bundle) {
       const index = bundle['index.html']
@@ -265,8 +270,9 @@ export default defineConfig({
   },
   worker: { format: 'es' },
   optimizeDeps: {
-    // The WASM package must not be pre-bundled — esbuild mangles its loader.
-    exclude: ['mupdf'],
+    // The WASM packages must not be pre-bundled — esbuild mangles their loaders,
+    // and the dev server stops on harfbuzzjs's top-level await.
+    exclude: ['mupdf', 'harfbuzzjs'],
   },
   build: { target: 'es2022' },
 })

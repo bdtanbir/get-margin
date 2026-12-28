@@ -8,6 +8,7 @@ import {
 } from 'lucide-vue-next'
 import { objectViewRect } from '@/features/overlay/objectViewRect'
 import IconButton from '@/ui/IconButton.vue'
+import { pageSizePt } from '@margin/transform'
 import type { PageState } from '@/stores/document'
 import { useDocumentStore } from '@/stores/document'
 import { useEditsStore } from '@/stores/edits'
@@ -46,11 +47,25 @@ const selected = computed(() => {
   return o && o.pageId === props.page.id ? o : undefined
 })
 
+/**
+ * Above a point, pulled left as far as it takes to end inside the page: at
+ * the right-hand edge the last buttons were out of sight. The percentage is
+ * of the toolbar's own width, so nothing has to be measured.
+ */
+function floatAt(x: number, y: number): Record<string, string> {
+  const room = pageSizePt(props.page.geometry).w * props.zoom - x
+  return {
+    left: `${x}px`,
+    top: `${y - GAP_PX}px`,
+    transform: `translateX(max(${-x}px, min(0px, calc(${room}px - 100%))))`,
+  }
+}
+
 const style = computed(() => {
   const o = selected.value
   if (!o) return {}
   const b = objectViewRect(o, props.page.geometry, props.zoom)
-  return { left: `${b.x}px`, top: `${b.y - GAP_PX}px` }
+  return floatAt(b.x, b.y)
 })
 
 /** Objects sharing this page, which is what front/back are relative to. */
@@ -165,7 +180,7 @@ const textStyle = computed(() => {
   // page at `zoom` scale, so view pixels are points * zoom directly.
   const left = Math.min(q[0], q[4]) * props.zoom
   const top = Math.min(q[1], q[3]) * props.zoom
-  return { left: `${left}px`, top: `${top - GAP_PX}px` }
+  return floatAt(left, top)
 })
 
 /**
@@ -606,7 +621,7 @@ function toggleLock(): void {
   <div
     v-if="textSelected"
     data-markup-toolbar
-    class="pointer-events-auto absolute z-30 flex items-center gap-0.5 rounded-control
+    class="pointer-events-auto absolute z-30 flex w-max items-center gap-0.5 rounded-control
            border border-border bg-surface-raised px-1 py-0.5 shadow-high"
     :style="textStyle"
     @pointerdown.stop
@@ -679,7 +694,7 @@ function toggleLock(): void {
   <div
     v-if="selected"
     data-selection-toolbar
-    class="pointer-events-auto absolute z-30 flex items-center gap-0.5 rounded-control
+    class="pointer-events-auto absolute z-30 flex w-max items-center gap-0.5 rounded-control
            border border-border bg-surface-raised px-1 py-0.5 shadow-high"
     :style="style"
     @pointerdown.stop
