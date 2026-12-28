@@ -115,7 +115,8 @@ export type PdfClient = {
     query: string,
     options?: FindOptions,
     limit?: number,
-  ): Promise<{ matches: Array<{ page: number } & Match>; capped: boolean }>
+    pages?: Array<{ sourceId: SourceId; sourceIndex: number }>,
+  ): Promise<{ matches: Array<{ page: number; sourceId?: SourceId } & Match>; capped: boolean }>
   /** Characters the font cannot draw. See PdfService.missingGlyphs. */
   missingGlyphs(fontBytes: Uint8Array, family: string, text: string): Promise<string[]>
   /** An area of a page with some lines taken off. See PdfService.renderWithoutLines. */
@@ -309,9 +310,9 @@ export function createPdfClient(): PdfClient {
       return remote.metadata()
     },
 
-    async find(query, options, limit) {
+    async find(query, options, limit, pages) {
       await ready
-      return remote.find(query, options, limit)
+      return remote.find(query, options, limit, pages)
     },
 
     async missingGlyphs(fontBytes, family, text) {

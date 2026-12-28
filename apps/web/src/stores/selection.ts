@@ -118,15 +118,30 @@ export const useSelectionStore = defineStore('textSelection', () => {
 /**
  * The bounding quad of a run of character quads.
  *
- * Axis-aligned, which is correct for the horizontal runs this phase
- * supports and is what MuPDF's own highlight() returns for them. A rotated
- * or skewed run would need the run's own basis rather than the page's;
- * that is a Phase 4 concern and is stated here rather than discovered later.
+ * Along the page's own axes, except on a tilted run -- a scan that lay
+ * askew. An upright box around a whole line of one takes in the lines above
+ * and below it, and those would be highlighted, or redacted, as well.
  *
  * Quad order is [x0,y0, x1,y1, x2,y2, x3,y3] = upper-left, upper-right,
  * lower-left, lower-right (MuPDF's fz_quad layout), and the result keeps it.
  */
 export function mergeQuads(quads: Quad[]): Quad {
+  const first = quads[0], last = quads[quads.length - 1]
+  if (first && last) {
+    const x = last[2] - first[0], y = last[3] - first[1], length = Math.hypot(x, y)
+    if (Math.min(Math.abs(x), Math.abs(y)) > Math.max(0.5, length * 0.005)) {
+      const ux = x / length, uy = y / length
+      let s0 = Infinity, s1 = -Infinity, t0 = Infinity, t1 = -Infinity
+      for (const q of quads) {
+        for (let i = 0; i < 8; i += 2) {
+          const s = q[i]! * ux + q[i + 1]! * uy, t = q[i + 1]! * ux - q[i]! * uy
+          s0 = Math.min(s0, s); s1 = Math.max(s1, s); t0 = Math.min(t0, t); t1 = Math.max(t1, t)
+        }
+      }
+      const at = (s: number, t: number): [number, number] => [s * ux - t * uy, s * uy + t * ux]
+      return [...at(s0, t0), ...at(s1, t0), ...at(s0, t1), ...at(s1, t1)]
+    }
+  }
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
   for (const q of quads) {
     for (let i = 0; i < 8; i += 2) {

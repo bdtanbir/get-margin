@@ -4,6 +4,7 @@ import { ocrKey } from '@margin/pdf-core'
 import Button from '@/ui/Button.vue'
 import { useFocusTrap } from '@/lib/useFocusTrap'
 import { parseRanges } from '@/lib/pageRanges'
+import { useDialogsStore } from '@/stores/dialogs'
 import { useDocumentStore } from '@/stores/document'
 import { useEditsStore } from '@/stores/edits'
 import { useViewportStore } from '@/stores/viewport'
@@ -11,8 +12,10 @@ import { getPdfClient } from '@/workers/pdfClient'
 import { OCR_ENGINE_MB, OCR_LANGUAGES, type OcrLanguage } from './languages'
 import { useOcrStore, type OcrTarget } from './ocrStore'
 import { downloadDocumentText } from './documentText'
+import { doubtfulWords } from './doubtful'
 
 const emit = defineEmits<{ close: [] }>()
+const dialogs = useDialogsStore()
 const doc = useDocumentStore()
 const edits = useEditsStore()
 const vp = useViewportStore()
@@ -115,6 +118,7 @@ const note = computed(() => {
 const size = computed(() => Math.ceil(OCR_ENGINE_MB
   + OCR_LANGUAGES.reduce((n, l) => n + (languages.value.includes(l.code) ? l.mb : 0), 0)))
 const anyRead = computed(() => Object.keys(edits.doc.ocr ?? {}).length > 0)
+const doubtful = computed(() => doubtfulWords(edits.doc).length)
 
 function start(): void {
   try { localStorage.setItem(LAST_LANGUAGES, languages.value.join('+')) } catch { /* As above. */ }
@@ -186,8 +190,14 @@ async function text(): Promise<void> {
         downloaded. Recognized text can contain mistakes.
       </p>
 
+      <div v-if="anyRead && !ocr.running" class="flex flex-wrap gap-2 border-t border-border pt-3">
+        <Button size="sm" data-ocr-text @click="text">Download text</Button>
+        <Button v-if="doubtful > 0" size="sm" data-ocr-review @click="gone = true; dialogs.show('ocr-review')">
+          Check {{ doubtful }} doubtful {{ doubtful === 1 ? 'word' : 'words' }}
+        </Button>
+      </div>
+
       <div class="flex flex-wrap justify-end gap-2">
-        <Button v-if="anyRead" variant="ghost" class="mr-auto" data-ocr-text @click="text">Download text</Button>
         <Button variant="ghost" @click="close">Cancel</Button>
         <Button
           variant="primary" data-ocr-start

@@ -11,7 +11,7 @@ import IconButton from '@/ui/IconButton.vue'
 import type { PageState } from '@/stores/document'
 import { useDocumentStore } from '@/stores/document'
 import { useEditsStore } from '@/stores/edits'
-import { useSelectionStore } from '@/stores/selection'
+import { mergeQuads, useSelectionStore } from '@/stores/selection'
 import { useViewportStore } from '@/stores/viewport'
 import { familyForLine } from '@/lib/fontMatch'
 import { askForUri, normalizeUri } from '@/lib/linkUrl'
@@ -22,7 +22,7 @@ import {
 import { asSeen, cannotRedraw } from '@/features/patch/scanLine'
 import { deleteOpFor } from '@/features/patch/patchDelete'
 import type {
-  LineRun, LinkObject, MarkupObject, RedactionObject, EditObject,
+  LineRun, LinkObject, MarkupObject, Quad, RedactionObject, EditObject,
 } from '@margin/pdf-core'
 import { isBoldWeight, patchRuns } from '@margin/pdf-core'
 import { restyleRange, runsIn, textOf, toPatchFields } from '@/features/patch/richLine'
@@ -214,6 +214,23 @@ function markup(kind: 'highlight' | 'underline' | 'strikeout'): void {
 }
 
 /**
+ * The selection, on a scan widened to whole words. Where one letter ends and
+ * the next begins is a guess there, and a cut through a word can leave a
+ * readable sliver of the letter beside it in the picture.
+ */
+function quadsToRedact(): Quad[] {
+  if (selection.selectedQuads.length === 0) return []
+  return touchedLines.value.map(({ line, start, end }) => {
+    let from = start, to = end
+    if (line.hidden) {
+      while (from > 0 && /\S/.test(line.chars[from]!.char) && /\S/.test(line.chars[from - 1]!.char)) from--
+      while (to < line.chars.length && /\S/.test(line.chars[to - 1]!.char) && /\S/.test(line.chars[to]!.char)) to++
+    }
+    return mergeQuads(line.chars.slice(from, to).map((c) => c.quad))
+  })
+}
+
+/**
  * Remove the selected text from the document.
  *
  * Shares the markup path's geometry exactly -- same quads, same rect
@@ -227,7 +244,7 @@ function markup(kind: 'highlight' | 'underline' | 'strikeout'): void {
  * label and the whiteout notice both carry.
  */
 function redact(): void {
-  const quads = selection.selectedQuads
+  const quads = quadsToRedact()
   if (quads.length === 0) return
 
   const object: RedactionObject = {

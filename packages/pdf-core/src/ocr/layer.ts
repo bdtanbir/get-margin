@@ -71,25 +71,43 @@ export function createOcrWriter(raw: mupdf.PDFDocument): OcrWriter {
       )
       ops.push(`/${name} ${num(size)} Tf`, textMatrix(pageDirToContent(dir, geometry), pen.x, pen.y))
 
-      // The pen is placed ONCE and every word follows on from the last,
-      // stretched so it ends where the next begins. Placing each word
-      // afresh makes Preview treat them as unrelated, and a search for two
-      // words in a row finds nothing.
+      // ONE operator for the whole line, each letter moved to where its word
+      // puts it. Preview takes text drawn by separate operators apart as soon
+      // as the line is tilted, or upside down, and a search for two words in
+      // a row then finds nothing.
       let at = start
-      const draw = (text: string, to: number): void => {
+      const letters: Array<{ text: string; step: number }> = []
+      const place = (text: string, to: number): void => {
         const natural = (text.length * GLYPH_WIDTH * size) / 1000
         // Never backwards, and never nothing: on a slanted line the boxes
         // overlap a little.
         const width = Math.max(to - at, natural * 0.05)
-        ops.push(`${num((100 * width) / natural)} Tz`, `${ocrText(text)} Tj`)
+        letters.push({ text, step: width / text.length })
         at += width
       }
       spans.forEach((span, i) => {
         const next = spans[i + 1]
-        draw(span.text, next ? Math.min(span.to, next.from) : span.to)
+        place(span.text, next ? Math.min(span.to, next.from) : span.to)
         // The space is written, not left for the reader to infer.
-        if (next) draw(' ', next.from)
+        if (next) place(' ', next.from)
       })
+      // One stretch for the line: enough for its widest word, because a gap
+      // between two letters is read as a space. Within reason, since one
+      // misjudged word must not blow up the rest. Letters that come out too
+      // wide lie over the next one; `buildQuadIndex` trims them.
+      const letter = (GLYPH_WIDTH * size) / 1000
+      const count = letters.reduce((n, l) => n + l.text.length, 0)
+      const widest = Math.max(0, ...letters.filter((l) => l.text.length > 1).map((l) => l.step))
+      const stretch = Math.max(
+        Math.min(widest / letter, (2 * (at - start)) / (count * letter)),
+        // Nothing else marks where the last letter ends.
+        letters[letters.length - 1]!.step / letter,
+      )
+      const shown = letters.map(({ text, step }) => {
+        const back = num(((letter - step / stretch) * 1000) / size)
+        return Array.from({ length: text.length }, (_, i) => `${ocrText(text[i]!)}${back}`).join('')
+      })
+      ops.push(`${num(100 * stretch)} Tz`, `[${shown.join('')}] TJ`)
     }
     ops.push('ET')
     appendContent(raw, page, ops.join('\n'))

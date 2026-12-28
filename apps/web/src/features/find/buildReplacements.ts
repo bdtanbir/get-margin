@@ -1,14 +1,14 @@
 import { nanoid } from 'nanoid'
 import { hashText, type Color, type EditObject, type TextPatchObject } from '@margin/pdf-core'
 import type { PageMatch } from '@/stores/find'
-import { cannotRedraw } from '@/features/patch/scanLine'
+import { whyNotRedrawn } from '@/features/patch/scanLine'
 import type { BackgroundSample } from '@/features/patch/sampleBackground'
 
 export type ReplacementContext = {
-  /** The edit-document page id for a source page index, or undefined if it is gone. */
-  pageIdFor: (sourcePage: number) => string | undefined
+  /** The edit-document page id for a match, or undefined if its page is gone. */
+  pageIdFor: (match: PageMatch) => string | undefined
   /** The background behind a line, if it can be sampled. */
-  sampleFor: (sourcePage: number, match: PageMatch) => BackgroundSample | undefined
+  sampleFor: (match: PageMatch) => BackgroundSample | undefined
   /**
    * The patch already covering a line, if the user has edited or moved it.
    *
@@ -92,15 +92,15 @@ export function buildReplacements(
   const skipped: ReplacementPlan['skipped'] = []
 
   for (const match of matches) {
-    if (ctx.pageIdFor(match.page) === undefined) {
+    if (ctx.pageIdFor(match) === undefined) {
       skipped.push({ match, reason: 'that page is no longer in the document' })
       continue
     }
-    if (cannotRedraw({ hidden: match.hidden, text: match.lineText + replacement })) {
-      skipped.push({ match, reason: 'scanned text in this script cannot be redrawn' })
+    if (whyNotRedrawn({ hidden: match.hidden, text: match.lineText + replacement, quads: match.quads }) !== '') {
+      skipped.push({ match, reason: 'this scanned text cannot be redrawn' })
       continue
     }
-    const key = `${match.page}:${match.lineIndex}`
+    const key = `${match.sourceId ?? ''}:${match.page}:${match.lineIndex}`
     const list = byLine.get(key)
     if (list) list.push(match)
     else byLine.set(key, [match])
@@ -112,7 +112,7 @@ export function buildReplacements(
 
   for (const group of byLine.values()) {
     const first = group[0]!
-    const pageId = ctx.pageIdFor(first.page)!
+    const pageId = ctx.pageIdFor(first)!
     const original = first.lineText
 
     // Right to left, so earlier offsets survive later edits.
@@ -141,14 +141,8 @@ export function buildReplacements(
       continue
     }
 
-    const sample = ctx.sampleFor(first.page, first)
+    const sample = ctx.sampleFor(first)
     if ((sample?.confidence ?? 0) < 0.75) lowConfidence++
-
-    // The bounding box of the line, from the quads of every match on it --
-    // enough for the editor's own chrome. The WRITER re-derives the real
-    // box from the page at export, so this is not load-bearing geometry.
-    const xs = group.flatMap((m) => m.quads.flatMap((q) => [q[0], q[2], q[4], q[6]]))
-    const ys = group.flatMap((m) => m.quads.flatMap((q) => [q[1], q[3], q[5], q[7]]))
 
     patches.push({
       id: nanoid(10),
@@ -179,12 +173,9 @@ export function buildReplacements(
       background: sample?.color ?? [1, 1, 1],
       backgroundConfidence: sample?.confidence ?? 0,
       fit: 'shrink',
-      rect: {
-        x: Math.min(...xs),
-        y: Math.min(...ys),
-        w: Math.max(...xs) - Math.min(...xs),
-        h: Math.max(...ys) - Math.min(...ys),
-      },
+      // The line's, because the line is what gets redrawn: the preview fits
+      // the new text to this width.
+      rect: { ...first.lineRect },
       rotation: 0,
       z: ctx.nextZ(),
       locked: false,

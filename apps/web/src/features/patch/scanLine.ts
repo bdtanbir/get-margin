@@ -1,4 +1,4 @@
-import type { Color, LineRun } from '@margin/pdf-core'
+import type { Color, LineRun, Quad } from '@margin/pdf-core'
 import type { Bitmap } from './sampleBackground'
 import { lineBox } from './linePatch'
 import type { Rect } from './paragraphs'
@@ -44,16 +44,34 @@ export function asSeen(line: LineRun, bitmap: (Bitmap & { scale: number }) | und
   return { ...line, color: sampleInk(bitmap, lineBox(line)) }
 }
 
+/** Past this the cover over a line of ordinary length reaches the next one. */
+const MAX_TILT = Math.tan((0.75 * Math.PI) / 180)
+
+type Scanned = { hidden?: true | undefined; text: string; quads: readonly Quad[] }
+
 /**
- * A scanned line in a script none of our fonts has, such as Bangla.
+ * Why a scanned line cannot be edited, or '' if it can.
  *
- * Editing covers the picture and draws the words again, and these would
- * come out as empty boxes where the scan was perfectly readable.
+ * Editing covers the picture and draws the words again. In a script none of
+ * our fonts has, such as Bangla, they would come out as empty boxes. On a
+ * tilted or sideways line the cover, which is a level box, would hide the
+ * lines around it too.
  */
-export function cannotRedraw(line: { hidden?: true | undefined; text: string } | undefined): boolean {
-  return line?.hidden === true &&
-    !/^[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Common}\p{Script=Inherited}]*$/u.test(line.text)
+export function whyNotRedrawn({ hidden, text, quads }: Scanned): string {
+  if (!hidden) return ''
+  const rest = ' You can still search, copy, highlight and redact it.'
+  if (!/^[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Common}\p{Script=Inherited}]*$/u.test(text)) {
+    return 'This scanned text is in a script the editor cannot write yet, so it cannot be changed.' + rest
+  }
+  const first = quads[0], last = quads[quads.length - 1]
+  if (first && last) {
+    const right = last[2] - first[0], down = last[3] - first[1]
+    if (Math.abs(down) > right * MAX_TILT) {
+      return 'This scanned text is not level, and changing it would cover the lines around it.' + rest
+    }
+  }
+  return ''
 }
 
-export const CANNOT_REDRAW =
-  'This scanned text is in a script the editor cannot write yet, so it cannot be changed. You can still search, copy, highlight and redact it.'
+export const cannotRedraw = (line: LineRun | undefined): boolean =>
+  line !== undefined && whyNotRedrawn({ hidden: line.hidden, text: line.text, quads: line.chars.map((c) => c.quad) }) !== ''

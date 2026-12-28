@@ -26,7 +26,7 @@ import {
   buildLinePatch, buildParagraphPatch, lineBox, patchOnLine, plainColor,
 } from './linePatch'
 import { paragraphAt } from './paragraphs'
-import { asSeen, cannotRedraw, CANNOT_REDRAW } from './scanLine'
+import { asSeen, cannotRedraw, whyNotRedrawn } from './scanLine'
 import { lineTargetRect } from './editTargets'
 import {
   mergeRuns, readRuns, renderRuns, restyleRange, runsIn, selectOffsets, selectionOffsets,
@@ -698,8 +698,8 @@ async function begin(lineIndex: number, chosen?: string): Promise<void> {
   // A line in a font we do not carry, never edited before: ask which of
   // ours to draw it in, rather than quietly turning it into Inter.
   const target = props.index?.lines[lineIndex]
-  if (cannotRedraw(target)) {
-    doc.error = CANNOT_REDRAW
+  if (target && cannotRedraw(target)) {
+    doc.error = whyNotRedrawn({ hidden: target.hidden, text: target.text, quads: target.chars.map((c) => c.quad) })
     return
   }
   // Not for a scan: its font is a stand-in with no letters to compare, and

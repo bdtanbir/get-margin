@@ -2,7 +2,7 @@
 import { ref, watch, onMounted, nextTick } from 'vue'
 import { ChevronUp, ChevronDown, X, Replace } from 'lucide-vue-next'
 import IconButton from '@/ui/IconButton.vue'
-import { useFindStore } from '@/stores/find'
+import { isOnPage, placeOf, useFindStore, type PageMatch } from '@/stores/find'
 import { useViewportStore } from '@/stores/viewport'
 import { useEditsStore } from '@/stores/edits'
 import { useViewportStore as useVp } from '@/stores/viewport'
@@ -12,7 +12,6 @@ import { sampleInk } from '@/features/patch/scanLine'
 import { sampleBackground } from '@/features/patch/sampleBackground'
 import { patchOnLine } from '@/features/patch/linePatch'
 import { buildReplacements } from './buildReplacements'
-import type { PageMatch } from '@/stores/find'
 
 const emit = defineEmits<{ close: [] }>()
 
@@ -27,21 +26,20 @@ const report = ref('')
 /**
  * Where a match's page sits in the document AS DISPLAYED.
  *
- * The worker searches the source document, so a match carries a SOURCE
- * page index. The viewport anchors on display position, and the two
- * diverge the moment a page is reordered, deleted, or a second file merged
- * in -- so jumping straight to `match.page` would scroll somewhere the
- * match is not. Returns -1 when the page carrying the match has been
- * deleted, which is a real state and not an error.
+ * A match carries a page of a FILE. The viewport anchors on display
+ * position, and the two diverge the moment a page is reordered, deleted, or
+ * a second file merged in. Returns -1 when the page carrying the match has
+ * been deleted, which is a real state and not an error.
  */
-function displayIndexOf(sourceIndex: number): number {
+function displayIndexOf(match: Pick<PageMatch, 'page' | 'sourceId'>): number {
   // The EDIT store's page entries, not the document store's: they carry
   // the same sourceIndex, and the document store's PageState additionally
   // needs a registered source to build geometry -- so reading it here
   // would return nothing for a page whose source is still loading.
-  return edits.doc.pageOrder.findIndex(
-    (id) => edits.doc.pages[id]?.sourceIndex === sourceIndex,
-  )
+  return edits.doc.pageOrder.findIndex((id) => {
+    const page = edits.doc.pages[id]
+    return page !== undefined && isOnPage(match, page)
+  })
 }
 const input = ref<HTMLInputElement | null>(null)
 
@@ -65,21 +63,23 @@ watch(
   },
 )
 
-// Following the current match is the whole point of next/previous.
-watch(() => find.active, (match) => {
+// Pages added, moved or deleted: the results are for the document as it was.
+watch(() => edits.doc.pageOrder, () => { if (find.query) void find.search(true) })
+
+// Following the current match is the whole point of next/previous. By place,
+// not by object: the same match found again must not pull the reader back.
+watch(() => find.active && `${find.query}\n${placeOf(find.active)}`, () => {
+  const match = find.active
   if (!match) return
-  const index = displayIndexOf(match.page)
+  const index = displayIndexOf(match)
   // Navigation, not a position report: the whole point of next/previous is
   // that the viewport follows.
   if (index >= 0) vp.goToPage(index)
 })
 
-/** The edit-document page id for a source page, or undefined if it is gone. */
-function pageIdFor(sourcePage: number): string | undefined {
-  return edits.doc.pageOrder.find(
-    (id) => edits.doc.pages[id]?.sourceIndex === sourcePage,
-  )
-}
+/** The edit-document page id for a match, or undefined if its page is gone. */
+const pageIdFor = (match: Pick<PageMatch, 'page' | 'sourceId'>): string | undefined =>
+  edits.doc.pageOrder[displayIndexOf(match)]
 
 /**
  * The background behind a match's line, if that page has been rendered.
@@ -97,8 +97,8 @@ const boxOf = (match: PageMatch) => {
   }
 }
 
-function sampleFor(sourcePage: number, match: PageMatch) {
-  const pageId = pageIdFor(sourcePage)
+function sampleFor(match: PageMatch) {
+  const pageId = pageIdFor(match)
   if (!pageId) return undefined
   const bitmap = useVp().bitmapFor(pageId)
   if (!bitmap) return undefined
@@ -112,7 +112,7 @@ function apply(matches: PageMatch[], label: string): void {
     pageIdFor,
     sampleFor,
     inkFor: (match) => {
-      const pageId = pageIdFor(match.page)
+      const pageId = pageIdFor(match)
       return sampleInk(pageId ? useVp().bitmapFor(pageId) : undefined, boxOf(match))
     },
     /**

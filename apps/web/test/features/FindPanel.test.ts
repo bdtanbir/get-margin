@@ -29,6 +29,7 @@ const match = (page: number, text = 'hit'): PageMatch => ({
   baseline: 14,
   color: [0, 0, 0],
   quads: [...text].map((_, i) => quad(i)),
+  lineRect: { x: 0, y: 0, w: 200, h: 18 },
 })
 
 function seed(pages = 3) {
@@ -53,6 +54,31 @@ describe('the find store', () => {
     vi.clearAllMocks()
     find.mockResolvedValue({ matches: [match(0), match(1), match(2)], capped: false })
     seed()
+  })
+
+  it('asks for every file of a merged document, and tells their pages apart', async () => {
+    const edits = useEditsStore()
+    edits.reset({ a: { hash: 'h', name: 'a.pdf' }, b: { hash: 'i', name: 'b.pdf' } }, ['p0', 'p1', 'p2'], {
+      p0: { sourceId: 'a', sourceIndex: 0, rotation: 0, cropBox: null },
+      p1: { sourceId: 'b', sourceIndex: 0, rotation: 0, cropBox: null },
+      p2: { sourceId: 'a', sourceIndex: 0, rotation: 0, cropBox: null },
+    })
+    find.mockResolvedValue({ matches: [{ ...match(0), sourceId: 'b' }], capped: false })
+    const store = await search('hit')
+    // Each file's page once, though one is in the document twice.
+    expect((find.mock.calls[0] as unknown[])[3]).toEqual([{ sourceId: 'a', sourceIndex: 0 }, { sourceId: 'b', sourceIndex: 0 }])
+    expect(store.onPage({ sourceId: 'a', sourceIndex: 0 })).toHaveLength(0)
+    expect(store.onPage({ sourceId: 'b', sourceIndex: 0 })).toHaveLength(1)
+  })
+
+  it('stays on the same match when the document changes under it', async () => {
+    const store = await search('hit')
+    store.next()
+    find.mockResolvedValue({ matches: [match(0), match(0, 'hits'), match(1), match(2)].map((m, i) => ({ ...m, start: i === 1 ? 9 : 0 })), capped: false })
+    await store.search(true)
+    expect(store.active?.page).toBe(1)
+    await store.search()
+    expect(store.current).toBe(0)
   })
 
   it('reports the matches it found', async () => {
@@ -126,8 +152,8 @@ describe('the find store', () => {
 
   it('reports matches for one page', async () => {
     const store = await search('hit')
-    expect(store.onPage(1)).toHaveLength(1)
-    expect(store.onPage(9)).toHaveLength(0)
+    expect(store.onPage({ sourceId: 'src-0', sourceIndex: 1 })).toHaveLength(1)
+    expect(store.onPage({ sourceId: 'src-0', sourceIndex: 9 })).toHaveLength(0)
   })
 })
 

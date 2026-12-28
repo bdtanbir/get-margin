@@ -14,7 +14,7 @@ import { ref, computed } from 'vue'
  * and undoing a stamp should not reopen the dialog that made it.
  */
 export type DialogId =
-  | 'stamp' | 'protect' | 'metadata' | 'compress' | 'find' | 'images' | 'ocr' | 'help'
+  | 'stamp' | 'protect' | 'metadata' | 'compress' | 'find' | 'images' | 'ocr' | 'ocr-review' | 'help'
   // Separate from 'help' rather than a section inside it: the shortcut
   // table and eighteen tool descriptions are different questions, and
   // stacking them made one dialog nobody scrolls to the bottom of.

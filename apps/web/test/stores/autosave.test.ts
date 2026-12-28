@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
-import { useAutosaveStore, AUTOSAVE_DEBOUNCE_MS } from '@/stores/autosave'
+import { useAutosaveStore, AUTOSAVE_DEBOUNCE_MS, AUTOSAVE_MAX_WAIT_MS } from '@/stores/autosave'
 import { useEditsStore } from '@/stores/edits'
 import { useDocumentStore } from '@/stores/document'
 import { seedPages } from '../helpers/seedDocument'
@@ -56,6 +56,19 @@ describe('useAutosaveStore', () => {
     }
     await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS * 2)
     expect(putEdit).toHaveBeenCalledTimes(1)
+  })
+
+  // Recognising a long scan: a change a second, for minutes.
+  it('saves during a run of changes that never pauses', async () => {
+    const store = useAutosaveStore()
+    store.start()
+    for (let i = 0; i < 30; i++) {
+      edits.applyOp({ type: 'addObject', object: rect(`o${i}`) }, 'Draw')
+      await vi.advanceTimersByTimeAsync(1000)
+    }
+    const writes = putEdit.mock.calls.length
+    expect(writes).toBeGreaterThanOrEqual(2)
+    expect(writes).toBeLessThanOrEqual(Math.ceil(30_000 / AUTOSAVE_MAX_WAIT_MS))
   })
 
   it('waits for the debounce before writing at all', async () => {

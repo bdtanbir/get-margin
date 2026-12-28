@@ -59,6 +59,21 @@ const redactionsIn = (edits: ReturnType<typeof useEditsStore>): RedactionObject[
 describe('the redact tool', () => {
   beforeEach(() => { setActivePinia(createPinia()) })
 
+  it('takes the whole word on a scan, where letter edges are a guess', async () => {
+    const chars = [...'ab cde f'].map((char, i) => ({ char, quad: [i * 10, 0, i * 10 + 10, 0, i * 10, 12, i * 10 + 10, 12] as never }))
+    const redacted = async (hidden: boolean): Promise<number[]> => {
+      const edits = seed(), selection = useSelectionStore()
+      const line = { ...INDEX.lines[0]!, text: 'ab cde f', chars, ...(hidden ? { hidden: true as const } : {}) }
+      selection.begin('p1', { lines: [line] }, { line: 0, char: 4 })
+      selection.extend({ line: 0, char: 5 })
+      await mount(SelectionToolbar, { props: { page, zoom: 1 } }).get('[data-redact]').trigger('click')
+      return redactionsIn(edits)[0]!.quads[0]!.slice(0, 4)
+    }
+    expect(await redacted(true)).toEqual([30, 0, 60, 0])
+    // Printed text has real letters, and part of a word can be meant.
+    expect(await redacted(false)).toEqual([40, 0, 60, 0])
+  })
+
   it('is in the rail, so it is discoverable', () => {
     expect(TOOLS.map((t) => t.id)).toContain('redact')
     expect(TOOLS.find((t) => t.id === 'redact')?.label).toBe('Redact')

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import * as mupdf from 'mupdf'
 import { generateFixtures, fixturePath, type FixtureName } from '../fixtures/index.js'
 import {
-  PdfDocument, buildQuadIndex, emptyEditDocument, evenLighting, findInPage, hashText, nativeCharCount,
+  PdfDocument, buildQuadIndex, emptyEditDocument, evenLighting, findInPage, hashText, isUneven, nativeCharCount,
   ocrImage, ocrKey, renderPage, replay, type EditDocument, type OcrPage,
 } from '../../src/index.js'
 
@@ -183,9 +183,9 @@ describe('evenLighting', () => {
     }
     return g
   }
-  it('leaves an evenly lit page exactly as it was', () => {
-    const flat = page(() => 240)
-    expect(evenLighting(flat, w, h)).toBe(flat)
+  it('is wanted for a shadow, and not for an evenly lit page', () => {
+    expect(isUneven(page(() => 240), w, h)).toBe(false)
+    expect(isUneven(page((x) => 80 + (160 * x) / w), w, h)).toBe(true)
   })
   it('separates ink from paper across a shadow', () => {
     const out = evenLighting(page((x) => 80 + (160 * x) / w), w, h)

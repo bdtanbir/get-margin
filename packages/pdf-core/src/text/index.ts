@@ -164,7 +164,7 @@ function toRgb(color: readonly number[] | undefined): Color {
 }
 
 /** The page-space box around every corner of every glyph. */
-function unionOf(chars: CharQuad[]): [number, number, number, number] {
+export function unionOf(chars: CharQuad[]): [number, number, number, number] {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
   for (const c of chars) {
     for (let i = 0; i < 8; i += 2) {
@@ -311,10 +311,34 @@ export function buildQuadIndex(doc: PdfDocument, pageIndex: number): PageQuadInd
           // reports a stretched glyph as a bigger one. So its pieces say
           // nothing, and where the font is the usual empty one -- exactly
           // as tall as its size -- the size is read off the height.
-          const isHidden = glyphs.every((g) => isHiddenText(g.origin))
+          // A mark that joins the letter before it has no width, and MuPDF
+          // moves it to that letter's edge: it cannot be looked up.
+          const drawn = glyphs.filter((g) => Math.hypot(g.quad[2] - g.quad[0], g.quad[3] - g.quad[1]) > 0.01)
+          const isHidden = drawn.length > 0 && drawn.every((g) => isHiddenText(g.origin))
           if (isHidden && font === OCR_FONT) {
             const tall = chars.map(({ quad: q }) => Math.hypot(q[4] - q[0], q[5] - q[1])).sort((a, b) => a - b)
             size = tall[tall.length >> 1] || size
+            // Its letters are drawn wide enough for the widest word on the
+            // line, so each really ends where the next one begins.
+            for (let i = 0; i + 1 < chars.length; i++) {
+              const q = [...chars[i]!.quad] as Quad, next = chars[i + 1]!.quad
+              const width = Math.hypot(q[2] - q[0], q[3] - q[1])
+              if (chars[i]!.char !== ' ' && Math.hypot(next[0] - q[0], next[1] - q[1]) >= width) continue
+              q[2] = next[0]; q[3] = next[1]; q[6] = next[4]; q[7] = next[5]
+              chars[i] = { char: chars[i]!.char, quad: q }
+            }
+            // The last one has no next, but the letters of a word are all as
+            // wide as each other.
+            const end = chars.length - 1
+            if (end > 0 && chars[end - 1]!.char !== ' ') {
+              const q = [...chars[end]!.quad] as Quad, before = chars[end - 1]!.quad
+              const width = Math.hypot(q[2] - q[0], q[3] - q[1])
+              const part = width > 0 ? Math.min(1, Math.hypot(before[2] - before[0], before[3] - before[1]) / width) : 1
+              q[2] = q[0] + (q[2] - q[0]) * part; q[3] = q[1] + (q[3] - q[1]) * part
+              q[6] = q[4] + (q[6] - q[4]) * part; q[7] = q[5] + (q[7] - q[5]) * part
+              chars[end] = { char: chars[end]!.char, quad: q }
+            }
+            bbox = unionOf(chars)
           }
           lines.push({
             bbox,

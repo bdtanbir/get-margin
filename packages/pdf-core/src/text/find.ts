@@ -1,4 +1,4 @@
-import type { PageQuadIndex, Quad } from './index.js'
+import { unionOf, type PageQuadIndex, type Quad } from './index.js'
 import type { Color } from '../write/types.js'
 
 export type FindOptions = {
@@ -51,6 +51,11 @@ export type Match = {
   color: Color
   /** One quad per matched character, for highlighting. */
   quads: Quad[]
+  /**
+   * The box of the WHOLE line, not of the match. A replacement redraws the
+   * line, and one given only the match's box squeezes the line into it.
+   */
+  lineRect: { x: number; y: number; w: number; h: number }
 }
 
 /**
@@ -164,6 +169,7 @@ export function findInPage(
       const end = (origin[lastFolded] ?? source.length - 1) + 1
 
       if (!options.wholeWord || isWholeWord(source, start, end)) {
+        const [x0, y0, x1, y1] = unionOf(line.chars)
         matches.push({
           lineIndex,
           start,
@@ -178,6 +184,7 @@ export function findInPage(
           baseline: line.baseline,
           color: line.color,
           quads: line.chars.slice(start, end).map((c) => c.quad),
+          lineRect: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 },
         })
       }
       // Advance past this match's START, not its end, so overlapping

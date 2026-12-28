@@ -203,6 +203,9 @@ PDF reader.
 
 ### Phase 3: difficult pages and long files
 
+**Built, waiting for review.** Results: `docs/findings/31-ocr-phase-3.md`. Tilted and sideways scanned
+lines can be searched, copied, highlighted and redacted, but not edited.
+
 - Straighten strongly skewed pages and detect sideways pages
 - Review flow for doubtful words
 - One worker on phones, two on desktop; free memory between pages

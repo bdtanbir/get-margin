@@ -570,20 +570,34 @@ export class PdfService {
    * matches tens of thousands of times, and neither the panel nor the
    * highlight layer can use that many; the count is reported honestly as
    * capped rather than the extras being dropped in silence.
+   *
+   * `pages` are the document's pages in reading order, from whichever files
+   * they came. A match names its file as well as the page in it: every
+   * merged file has a page 0.
    */
-  find(query: string, options: FindOptions = {}, limit = 500): {
-    matches: Array<{ page: number } & Match>
-    capped: boolean
-  } {
+  find(
+    query: string, options: FindOptions = {}, limit = 500,
+    pages?: Array<{ sourceId: SourceId; sourceIndex: number }>,
+  ): { matches: Array<{ page: number; sourceId?: SourceId } & Match>; capped: boolean } {
     const doc = this.#doc
     if (!doc) throw new Error('no document open')
     if (query === '') return { matches: [], capped: false }
 
-    const matches: Array<{ page: number } & Match> = []
-    for (let page = 0; page < doc.pageCount; page++) {
-      for (const match of findInPage(this.quadIndex(undefined, page), query, options)) {
+    const primary = this.#primarySource
+    const list: Array<{ sourceId?: SourceId; sourceIndex: number }> = pages ??
+      Array.from({ length: doc.pageCount }, (_, sourceIndex) => ({ ...(primary ? { sourceId: primary } : {}), sourceIndex }))
+    // Only one merged file is kept open at a time. Where files alternate,
+    // read each through once before going page by page.
+    if (new Set(list.map((p) => p.sourceId)).size > 2) {
+      for (const p of [...list].sort((a, b) => (a.sourceId ?? '') < (b.sourceId ?? '') ? -1 : 1)) {
+        this.quadIndex(p.sourceId, p.sourceIndex)
+      }
+    }
+    const matches: Array<{ page: number; sourceId?: SourceId } & Match> = []
+    for (const { sourceId, sourceIndex } of list) {
+      for (const match of findInPage(this.quadIndex(sourceId, sourceIndex), query, options)) {
         if (matches.length >= limit) return { matches, capped: true }
-        matches.push({ page, ...match })
+        matches.push({ page: sourceIndex, ...(sourceId ? { sourceId } : {}), ...match })
       }
     }
     return { matches, capped: false }

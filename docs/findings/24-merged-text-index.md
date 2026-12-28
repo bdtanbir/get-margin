@@ -41,6 +41,9 @@ no error to notice.
 
 ## Still broken, and not fixed here
 
+**Fixed since, in OCR Phase 3:** `find` takes the document's page list and every match says which
+file it is from. What follows is how it was.
+
 **`find` only ever searches the primary document.** It iterates `this.#doc.pageCount` and reports a
 source page index, and `FindPanel` maps that back through `sourceIndex`. On a merged document, pages
 from other files are never searched, and the mapping is ambiguous once two files both have a page 0.

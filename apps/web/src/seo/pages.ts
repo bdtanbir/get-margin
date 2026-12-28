@@ -101,7 +101,7 @@ export const TOOL_PAGES: ToolPage[] = [
       freeFaq('edit a PDF'),
       { q: 'Can I change text that is already in the PDF?', a: 'Yes. The Edit text tool rewrites a line in place and keeps its original font where the file allows it. To add a new line that was never there, use the Text tool instead.' },
       PRIVACY_FAQ,
-      { q: 'Does it work on scanned PDFs?', a: 'Yes, for English and other Latin-script text. Choose Recognize text first: it reads the words in the picture on your own device. You can then search, copy and rewrite them. Bangla scans can be read, searched and copied, but not rewritten yet.' },
+      { q: 'Does it work on scanned PDFs?', a: 'Yes, for English and other Latin-script text. Choose Recognize text first: it reads the words in the picture on your own device. You can then search, copy and rewrite them, as long as the lines are level. Bangla scans can be read, searched and copied, but not rewritten yet.' },
     ],
     related: ['sign-pdf', 'annotate-pdf', 'redact-pdf', 'fill-pdf-form', 'compress-pdf'],
     priority: 0.9,

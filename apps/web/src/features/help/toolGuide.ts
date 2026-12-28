@@ -109,7 +109,7 @@ export const TOOL_DOCS: Record<ToolId, ToolDoc> = {
   patch: {
     does: 'Rewrite a line the document already says, keeping its font, its weight and the background behind it.',
     how: 'Click the line and it becomes a layer you can retype, or restyle from the inspector — font, weight, size and colour. Double-clicking a line under Select gets you here in one gesture, with the words already highlighted so typing replaces them.',
-    caution: 'This replaces existing wording. To add a new line that was never there, use Text. On a scanned page, use Recognize text first; the old words are then covered in the picture, so use Redact for anything secret.',
+    caution: 'This replaces existing wording. To add a new line that was never there, use Text. On a scanned page, use Recognize text first; the old words are then covered in the picture, so use Redact for anything secret. Lines that are tilted or on their side in the scan cannot be changed.',
   },
   editImage: {
     does: 'Move or take out a picture, logo or barcode the document came with, matching the colour of the paper behind it.',

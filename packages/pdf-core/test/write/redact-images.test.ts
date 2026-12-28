@@ -157,6 +157,42 @@ describe('redacting a scanned page', () => {
     expect(patches(out)).toMatchObject({ left: 0, right: 270 })
   })
 
+  it('erases along a tilted line and leaves what is above and below it', () => {
+    // From the top left patch down to the right, clear of the other one --
+    // though the upright box around it covers most of that.
+    const out = redact(drawn(jpeg), [0, 60, 400, 90, 0, 72, 400, 102])
+    const got = patches(out)
+    expect(got.right).toBe(270)
+    expect(got.left).toBeGreaterThan(50)
+    expect(got.left).toBeLessThan(270)
+  })
+
+  it('puts a rewritten scan back into JPEG, with nothing of the old pixels', () => {
+    // Paper grain, which does not pack without loss.
+    const grainy = (d: Doc): mupdf.PDFObject => {
+      const px = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, W, H], false)
+      const data = px.getPixels()
+      let seed = 7
+      for (let i = 0; i < data.length; i++) {
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff
+        data[i] = Math.max(0, GRAY[Math.floor(i / 3)]! - ((seed >> 8) % 10))
+      }
+      return picture(d, px.asJPEG(80).slice(), 'DCTDecode', { ColorSpace: name(d, 'DeviceRGB') })
+    }
+    const out = redact(drawn(grainy))
+    expect(patches(out).left).toBe(0)
+    expect(patches(out).right).toBeGreaterThan(100)
+    const d = mupdf.Document.openDocument(out, 'application/pdf') as mupdf.PDFDocument
+    const filters: string[] = []
+    for (let i = 1; i < d.countObjects(); i++) {
+      const ref = d.newIndirect(i)
+      if (ref.isStream() && String(ref.get('Subtype')) === '/Image') filters.push(String(ref.get('Filter')))
+    }
+    d.destroy()
+    expect(filters).toEqual(['/DCTDecode'])
+    expect(out.length).toBeLessThan((W * H * 3) / 3)
+  })
+
   it('drops the small copy of the page kept as its thumbnail', () => {
     const out = redact((d) => { drawn(jpeg)(d); d.findPage(0).put('Thumb', jpeg(d)) })
     expect(patches(out)).toMatchObject({ left: 0, images: 1 })

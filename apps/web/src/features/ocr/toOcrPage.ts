@@ -12,14 +12,14 @@ const MIN_SYMBOL_CONFIDENCE = 70
  * wide the words are for their letters does not. Within reason: past that
  * it is a face nothing like ours, and the height is the better guess.
  */
-function sizeOf(words: OcrWord[], along: 'x' | 'y', height: number, measure?: (text: string) => number): number {
+function sizeOf(words: Array<{ text: string; length: number }>, height: number, measure?: (text: string) => number): number {
   let drawn = 0, natural = 0
-  for (const { text, box } of words) {
+  for (const { text, length } of words) {
     const width = measure?.(text) ?? 0
     // Only what the measuring face can draw.
     if (width <= 0 || !/^[\p{Script=Latin}\p{Script=Common}]+$/u.test(text)) continue
     natural += width
-    drawn += along === 'x' ? box[2] - box[0] : box[3] - box[1]
+    drawn += length
   }
   const fitted = natural > 0 ? drawn / natural : 0
   return fitted > height * 0.75 && fitted < height * 1.5 ? fitted : height
@@ -41,6 +41,9 @@ export function toOcrPage(
   for (const block of page.blocks ?? []) {
     for (const line of block.paragraphs.flatMap((p) => p.lines)) {
       const words: OcrWord[] = []
+      const lengths: Array<{ text: string; length: number }> = []
+      const { x0, y0, x1, y1 } = line.baseline
+      const upright = Math.abs(y1 - y0) > Math.abs(x1 - x0)
       for (const word of line.words) {
         // Bangla vowels arrive in pieces from some engines; one spelling
         // is what makes a search for them match.
@@ -48,6 +51,8 @@ export function toOcrPage(
         const least = /[\p{L}\p{N}]/u.test(text) ? MIN_CONFIDENCE : MIN_SYMBOL_CONFIDENCE
         if (text === '' || word.confidence < least) continue
         const p = at(word.bbox.x0, word.bbox.y0), q = at(word.bbox.x1, word.bbox.y1)
+        const { bbox } = word
+        lengths.push({ text, length: (upright ? bbox.y1 - bbox.y0 : bbox.x1 - bbox.x0) / image.scale })
         words.push({
           text,
           box: [Math.min(p.x, q.x), Math.min(p.y, q.y), Math.max(p.x, q.x), Math.max(p.y, q.y)],
@@ -55,7 +60,12 @@ export function toOcrPage(
         })
       }
       if (words.length === 0) continue
-      const from = at(line.baseline.x0, line.baseline.y0), to = at(line.baseline.x1, line.baseline.y1)
+      // The engine measures baselines to the pixel, so a level line comes back
+      // off by a hair, each by a different one. In this picture the page's
+      // own tilt is already gone: what is left of it is the measuring.
+      const hair = !upright && Math.abs(y1 - y0) <= line.rowAttributes.rowHeight / 3
+      const middle = (y0 + y1) / 2
+      const from = at(x0, hair ? middle : y0), to = at(x1, hair ? middle : y1)
       const length = Math.hypot(to.x - from.x, to.y - from.y)
       if (length < 0.1) continue
       const dir = { x: (to.x - from.x) / length, y: (to.y - from.y) / length }
@@ -63,11 +73,21 @@ export function toOcrPage(
         words,
         baseline: from,
         dir,
-        size: Math.max(1, sizeOf(
-          words, Math.abs(dir.x) > Math.abs(dir.y) ? 'x' : 'y', line.rowAttributes.rowHeight / image.scale, measure,
-        )),
+        size: Math.max(1, sizeOf(lengths, line.rowAttributes.rowHeight / image.scale, measure)),
       })
     }
   }
   return { languages, lines }
+}
+
+/** How sure the engine was of the page as a whole, 0 to 100, by the letter. */
+export function certainty(page: Pick<Page, 'blocks'>): number {
+  let sum = 0, letters = 0
+  for (const block of page.blocks ?? []) {
+    for (const word of block.paragraphs.flatMap((p) => p.lines).flatMap((l) => l.words)) {
+      sum += word.confidence * word.text.length
+      letters += word.text.length
+    }
+  }
+  return letters > 0 ? sum / letters : 0
 }

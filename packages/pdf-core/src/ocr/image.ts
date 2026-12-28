@@ -1,11 +1,14 @@
 import * as mupdf from 'mupdf'
 import type { PdfDocument } from '../engine.js'
 import { PDF_UNITS_PER_INCH } from '../raster.js'
+import { findSkew } from './skew.js'
 
 /** What the engine reads best. */
 const OCR_DPI = 300
 /** A4 at 300 DPI is 8.7 million. Past this a phone runs short of memory. */
 const MAX_PIXELS = 12_000_000
+/** The long side of the small copy the tilt is measured on. */
+const LOOK_PIXELS = 1200
 
 export type OcrImage = {
   /** A binary PGM: 8-bit grey, no compression to undo on the other side. */
@@ -16,10 +19,21 @@ export type OcrImage = {
   scale: number
   /** From a pixel of this picture back to MuPDF page space. */
   toPage: [number, number, number, number, number, number]
+  /** The writing runs up and down this picture; turn it before reading. */
+  sideways: boolean
+}
+
+/** Grey pixels without the padding MuPDF leaves at the end of each row. */
+function greyOf(pixmap: mupdf.Pixmap): { grey: Uint8Array; width: number; height: number } {
+  const width = pixmap.getWidth(), height = pixmap.getHeight(), stride = pixmap.getStride()
+  const pixels = pixmap.getPixels()
+  const grey = new Uint8Array(width * height)
+  for (let y = 0; y < height; y++) grey.set(pixels.subarray(y * stride, y * stride + width), y * width)
+  return { grey, width, height }
 }
 
 /**
- * One page as the picture OCR reads.
+ * One page as the picture OCR reads, with its lines made level.
  *
  * `rotation` is the turn the USER gave the page, on top of its own: someone
  * who turned a sideways scan upright expects the upright page to be read.
@@ -27,29 +41,41 @@ export type OcrImage = {
 export function ocrImage(doc: PdfDocument, index: number, rotation = 0): OcrImage {
   doc.pageGeometry(index)
   const page = doc._raw().loadPage(index)
+  const { Matrix } = mupdf
+  const draw = (matrix: mupdf.Matrix): mupdf.Pixmap =>
+    page.toPixmap(matrix, mupdf.ColorSpace.DeviceGray, false, true)
   let pixmap: mupdf.Pixmap | undefined
   try {
-    const [x0, y0, x1, y1] = page.getBounds()
-    const area = Math.max(1, (x1 - x0) * (y1 - y0))
+    const bounds = page.getBounds()
+    const [x0, y0, x1, y1] = bounds
+    // A small copy first: it answers how the page lies for a tenth of the cost.
+    const small = LOOK_PIXELS / Math.max(1, x1 - x0, y1 - y0)
+    pixmap = draw(Matrix.concat(Matrix.scale(small, small), Matrix.rotate(rotation)))
+    const look = greyOf(pixmap)
+    pixmap.destroy()
+    pixmap = undefined
+    const { angle, sideways } = findSkew(look.grey, look.width, look.height)
+    // Judged here: the white corners of a straightened page are not light.
+    const uneven = isUneven(look.grey, look.width, look.height, 1)
+
+    const turn = Matrix.rotate(rotation - angle)
+    const [tx0, ty0, tx1, ty1] = mupdf.Rect.transform(bounds, turn)
+    const area = Math.max(1, (tx1 - tx0) * (ty1 - ty0))
     const scale = Math.min(OCR_DPI / PDF_UNITS_PER_INCH, Math.sqrt(MAX_PIXELS / area))
-    const matrix = mupdf.Matrix.concat(mupdf.Matrix.scale(scale, scale), mupdf.Matrix.rotate(rotation))
-    pixmap = page.toPixmap(matrix, mupdf.ColorSpace.DeviceGray, false, true)
+    const matrix = Matrix.concat(Matrix.scale(scale, scale), turn)
+    pixmap = draw(matrix)
     // Turning a page swings it off the origin; the pixmap starts wherever
     // it landed, and that offset has to come back out.
-    const toPage = mupdf.Matrix.concat(
-      mupdf.Matrix.translate(pixmap.getX(), pixmap.getY()), mupdf.Matrix.invert(matrix),
+    const toPage = Matrix.concat(
+      Matrix.translate(pixmap.getX(), pixmap.getY()), Matrix.invert(matrix),
     ) as OcrImage['toPage']
-    const width = pixmap.getWidth(), height = pixmap.getHeight(), stride = pixmap.getStride()
-    const pixels = pixmap.getPixels()
-    const grey = new Uint8Array(width * height)
-    for (let y = 0; y < height; y++) grey.set(pixels.subarray(y * stride, y * stride + width), y * width)
-
-    const clean = evenLighting(grey, width, height)
+    const { grey, width, height } = greyOf(pixmap)
+    const clean = uneven ? evenLighting(grey, width, height) : grey
     const header = new TextEncoder().encode(`P5\n${width} ${height}\n255\n`)
     const bytes = new Uint8Array(header.length + clean.length)
     bytes.set(header)
     bytes.set(clean, header.length)
-    return { bytes, width, height, scale, toPage }
+    return { bytes, width, height, scale, toPage, sideways }
   } finally {
     pixmap?.destroy()
     page.destroy()
@@ -66,15 +92,15 @@ const UNEVEN = 30
  * ignores the extreme tenth of blocks -- so a dark heading bar on an evenly
  * lit page is not taken for a shadow.
  */
-function isUneven(grey: Uint8Array, w: number, h: number): boolean {
+export function isUneven(grey: Uint8Array, w: number, h: number, step = 4): boolean {
   const n = 12
   const paper: number[] = []
   for (let by = 0; by < n; by++) {
     for (let bx = 0; bx < n; bx++) {
       const hist = new Uint32Array(256)
       let count = 0
-      for (let y = Math.floor((by * h) / n); y < Math.floor(((by + 1) * h) / n); y += 4) {
-        for (let x = Math.floor((bx * w) / n); x < Math.floor(((bx + 1) * w) / n); x += 4) {
+      for (let y = Math.floor((by * h) / n); y < Math.floor(((by + 1) * h) / n); y += step) {
+        for (let x = Math.floor((bx * w) / n); x < Math.floor(((bx + 1) * w) / n); x += step) {
           hist[grey[y * w + x]!]!++
           count++
         }
@@ -99,12 +125,10 @@ function isUneven(grey: Uint8Array, w: number, h: number): boolean {
  * pixel is divided by the paper around it, after a small blur for sensor
  * noise.
  *
- * An evenly lit page is returned as it came: dividing by the surroundings
- * would erase light text on a dark panel.
+ * Only for a page that `isUneven`: on an evenly lit one, dividing by the
+ * surroundings would erase light text on a dark panel.
  */
 export function evenLighting(grey: Uint8Array, w: number, h: number): Uint8Array {
-  if (!isUneven(grey, w, h)) return grey
-
   /** Mean over a (2r+1)-square, from a running-sum table. */
   const mean = (src: Uint8Array, r: number): Uint8Array => {
     const row = w + 1

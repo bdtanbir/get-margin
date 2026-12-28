@@ -75,6 +75,32 @@ describe('charAt', () => {
     expect(charAt(index, 500, 25)).toEqual({ line: 1, char: 3 })
   })
 
+  it('stays on a tilted line, though the boxes of its neighbours cover the point', () => {
+    // Three lines of forty letters, 14 apart, falling 1 in 10.
+    const r = Math.atan(0.1), ux = Math.cos(r), uy = Math.sin(r)
+    const at = (s: number, t: number): [number, number] => [s * ux - t * uy, s * uy + t * ux]
+    const lines = [0, 1, 2].map((l) => {
+      const chars = Array.from({ length: 40 }, (_, i) => {
+        const s = i * 5, t = l * 14
+        return { char: 'a', quad: [...at(s, t), ...at(s + 5, t), ...at(s, t + 10), ...at(s + 5, t + 10)] as Quad }
+      })
+      const xs = chars.flatMap((c) => [0, 2, 4, 6].map((k) => c.quad[k]!)), ys = chars.flatMap((c) => [1, 3, 5, 7].map((k) => c.quad[k]!))
+      return {
+        ...index.lines[0]!, chars, text: 'a'.repeat(40),
+        bbox: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] as [number, number, number, number],
+      }
+    })
+    for (const l of [0, 1, 2]) {
+      for (const i of [0, 20, 39]) expect(charAt({ lines }, ...at(i * 5 + 2.5, l * 14 + 5))).toEqual({ line: l, char: i })
+    }
+  })
+
+  it('reads along a line that runs down the page', () => {
+    const chars = [...'abcd'].map((char, i) => ({ char, quad: [10, i * 10, 10, i * 10 + 10, 0, i * 10, 0, i * 10 + 10] as Quad }))
+    const lines = [{ ...index.lines[0]!, chars, bbox: [0, 0, 10, 40] as [number, number, number, number] }]
+    expect(charAt({ lines }, 5, 25)).toEqual({ line: 0, char: 2 })
+  })
+
   it('returns undefined for an empty index', () => {
     expect(charAt({ lines: [] }, 0, 0)).toBeUndefined()
   })
@@ -86,6 +112,17 @@ describe('mergeQuads', () => {
       [0, 0, 10, 0, 0, 10, 10, 10],
       [10, 0, 20, 0, 10, 10, 20, 10],
     ])).toEqual([0, 0, 20, 0, 0, 10, 20, 10])
+  })
+
+  it('follows a tilted run, instead of boxing in the lines around it', () => {
+    // Forty letters 5 wide and 10 tall, on a line falling 1 in 10.
+    const r = Math.atan(0.1), ux = Math.cos(r), uy = Math.sin(r)
+    const at = (s: number, t: number): [number, number] => [s * ux - t * uy, s * uy + t * ux]
+    const letters = Array.from({ length: 40 }, (_, i) =>
+      [...at(i * 5, 0), ...at(i * 5 + 5, 0), ...at(i * 5, 10), ...at(i * 5 + 5, 10)] as never)
+    const q = mergeQuads(letters)
+    const whole = [...at(0, 0), ...at(200, 0), ...at(0, 10), ...at(200, 10)]
+    q.forEach((v, i) => expect(v).toBeCloseTo(whole[i]!, 1))
   })
 })
 

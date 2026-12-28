@@ -107,6 +107,94 @@ function pictureLeftUnder(page: mupdf.PDFPage, quads: number[][]): boolean {
   return found
 }
 
+/**
+ * A tilted quad as a row of short ones.
+ *
+ * MuPDF erases the upright rectangle AROUND a quad. For a whole line of a
+ * tilted scan that takes in the lines above and below, which nobody asked
+ * to lose. Around a piece shorter than the line is tall it is a near fit.
+ */
+function slices(quad: number[]): number[][] {
+  const [ax, ay, bx, by, cx, cy, dx, dy] = quad as [number, number, number, number, number, number, number, number]
+  const length = Math.hypot(bx - ax, by - ay), height = Math.hypot(cx - ax, cy - ay)
+  const lean = Math.min(Math.abs(bx - ax), Math.abs(by - ay))
+  // Upright or on its side, give or take less than a point over its length.
+  if (lean < 0.5 || height < 0.5) return [quad]
+  const n = Math.max(1, Math.ceil((2 * length) / height))
+  // Overlapping a little, so that no hairline is left between two.
+  const over = Math.min(0.5, 0.25 / Math.max(length, 1))
+  return Array.from({ length: n }, (_, i) => {
+    const s = Math.max(0, i / n - over), t = Math.min(1, (i + 1) / n + over)
+    return [
+      ax + (bx - ax) * s, ay + (by - ay) * s, ax + (bx - ax) * t, ay + (by - ay) * t,
+      cx + (dx - cx) * s, cy + (dy - cy) * s, cx + (dx - cx) * t, cy + (dy - cy) * t,
+    ]
+  })
+}
+
+/** Fine enough that a scan saved once more looks the same. */
+const JPEG_QUALITY = 90
+
+/** Every picture a page can draw, by object number, forms included. */
+function picturesOf(resources: mupdf.PDFObject, found = new Map<number, mupdf.PDFObject>(), seen = new Set<number>()): Map<number, mupdf.PDFObject> {
+  const xobjects = resources.get('XObject')
+  if (!xobjects.isDictionary()) return found
+  xobjects.forEach((x) => {
+    if (!x.isIndirect() || seen.has(x.asIndirect())) return
+    seen.add(x.asIndirect())
+    const kind = String(x.get('Subtype'))
+    if (kind === '/Image') found.set(x.asIndirect(), x)
+    else if (kind === '/Form' && x.get('Resources').isDictionary()) picturesOf(x.get('Resources'), found, seen)
+  })
+  return found
+}
+const filterOf = (picture: mupdf.PDFObject): string => String(picture.get('Filter'))
+const isPhoto = (picture: mupdf.PDFObject): boolean => /DCTDecode|JPXDecode/.test(filterOf(picture))
+
+/** What a stream takes up once saved. MuPDF packs streams only then. */
+function packedSize(data: mupdf.Buffer): number {
+  const scratch = new mupdf.PDFDocument()
+  try {
+    scratch.insertPage(-1, scratch.addPage([0, 0, 1, 1], 0, scratch.addObject({}), data))
+    return scratch.saveToBuffer('compress').getLength()
+  } finally {
+    scratch.destroy()
+  }
+}
+
+/**
+ * Put rewritten scans back into JPEG.
+ *
+ * MuPDF stores a picture it has redacted without loss, which makes a colour
+ * scan several times larger than the whole file was. Called after the check
+ * that the pixels are gone, so there is nothing left to bring back.
+ */
+function shrinkRewritten(raw: mupdf.PDFDocument, page: mupdf.PDFPage, before: Map<number, mupdf.PDFObject>): void {
+  for (const [id, picture] of picturesOf(page.getObject().getInheritable('Resources'))) {
+    if (before.has(id) || !['null', '/FlateDecode'].includes(filterOf(picture))) continue
+    if (picture.get('BitsPerComponent').asNumber() !== 8 || !picture.get('Decode').isNull()) continue
+    const space = picture.get('ColorSpace').resolve()
+    const channels = String(space) === '/DeviceRGB' ? 3 : String(space) === '/DeviceGray' ? 1
+      : space.isArray() && String(space.get(0).resolve()) === '/ICCBased' ? space.get(1).get('N').asNumber() : 0
+    if (channels !== 1 && channels !== 3) continue
+
+    const image = raw.loadImage(picture)
+    const pixmap = image.toPixmap()
+    try {
+      if (pixmap.getNumberOfComponents() !== channels) continue
+      const jpeg = pixmap.asJPEG(JPEG_QUALITY)
+      // A drawing packs well as it is, and JPEG would only blur it.
+      if (jpeg.length > packedSize(picture.readStream()) / 2) continue
+      picture.writeRawStream(jpeg)
+      picture.put('Filter', raw.newName('DCTDecode'))
+      picture.delete('DecodeParms')
+    } finally {
+      pixmap.destroy()
+      image.destroy()
+    }
+  }
+}
+
 export function applyRedactions(raw: mupdf.PDFDocument, editDoc: EditDocument): void {
   const byPage = new Map<string, RedactionObject[]>()
   for (const object of Object.values(editDoc.objects)) {
@@ -130,7 +218,7 @@ export function applyRedactions(raw: mupdf.PDFDocument, editDoc: EditDocument): 
         const annot = page.createAnnotation('Redact')
         // QuadPoints-driven, not Rect-driven -- 2.4, and confirmed by the
         // pre-flight, which redacted part of a word this way.
-        annot.setQuadPoints(redaction.quads as never)
+        annot.setQuadPoints(redaction.quads.flatMap((q) => slices(q as unknown as number[])) as never)
         annot.update()
       }
 
@@ -138,6 +226,8 @@ export function applyRedactions(raw: mupdf.PDFDocument, editDoc: EditDocument): 
       // is removed -- the pre-flight verified removal with it false. A
       // redaction that leaves no mark is the wrong kind of quiet, so the
       // default is true and "no mark" is an explicit choice.
+      const before = picturesOf(page.getObject().getInheritable('Resources'))
+      const photos = [...before.values()].some(isPhoto)
       const blackBoxes = redactions.some((r) => r.blackBox)
       page.applyRedactions(blackBoxes)
 
@@ -153,6 +243,7 @@ export function applyRedactions(raw: mupdf.PDFDocument, editDoc: EditDocument): 
           'nothing was saved. Remove the redaction from that page, or the page itself.',
         )
       }
+      if (photos) shrinkRewritten(raw, page, before)
     })
   })
 }

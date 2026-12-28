@@ -14,6 +14,11 @@ import { migrateEditDocument } from '@margin/pdf-core'
  * most a second and a half of work.
  */
 export const AUTOSAVE_DEBOUNCE_MS = 1500
+/**
+ * The longest a change waits. Recognising a long scan changes the document
+ * every second or so, and waiting for a pause would save none of it.
+ */
+export const AUTOSAVE_MAX_WAIT_MS = 10_000
 
 export const useAutosaveStore = defineStore('autosave', () => {
   const edits = useEditsStore()
@@ -35,6 +40,8 @@ export const useAutosaveStore = defineStore('autosave', () => {
   const offered = shallowRef<SavedEdit | undefined>(undefined)
 
   let timer: ReturnType<typeof setTimeout> | undefined
+  /** When the oldest change not yet being written was made. */
+  let waitingSince = 0
   let unsubscribe: (() => void) | undefined
   /** Reactive mirror of `timer`, so the UI can show "Saving…" honestly. */
   const pending = ref(false)
@@ -96,11 +103,13 @@ export const useAutosaveStore = defineStore('autosave', () => {
 
   function schedule(): void {
     if (timer) clearTimeout(timer)
+    else waitingSince = Date.now()
     pending.value = true
     timer = setTimeout(() => {
       timer = undefined
-      void write().finally(() => { pending.value = false })
-    }, AUTOSAVE_DEBOUNCE_MS)
+      // A change made while this was being written has its own timer.
+      void write().finally(() => { pending.value = timer !== undefined })
+    }, Math.max(0, Math.min(AUTOSAVE_DEBOUNCE_MS, waitingSince + AUTOSAVE_MAX_WAIT_MS - Date.now())))
   }
 
   /** Write now, for beforeunload — a deliberate close should keep the last edit. */

@@ -11,6 +11,7 @@ import { useFindStore } from '@/stores/find'
 import { getPdfClient } from '@/workers/pdfClient'
 import { useOcrStore } from './ocrStore'
 import { downloadDocumentText } from './documentText'
+import { doubtfulWords } from './doubtful'
 
 const autosave = useAutosaveStore()
 const dialogs = useDialogsStore()
@@ -37,7 +38,7 @@ watch(() => edits.doc.ocr, (now = {}) => {
   getPdfClient().setOcrPages(changed).catch((e: unknown) => {
     doc.error = e instanceof Error ? e.message : 'The recognized text could not be added to the page.'
   })
-  if (find.query) void find.search()
+  if (find.query) void find.search(true)
 }, { immediate: true, flush: 'sync' })
 onBeforeUnmount(() => ocr.cancel())
 
@@ -65,6 +66,9 @@ const state = computed(() => {
   return offer.value && !anyRead.value && !autosave.offered && !dialogs.open ? 'offer' : ''
 })
 
+/** Only asked for once a run is over: it looks at every word. */
+const doubtful = computed(() => state.value === 'done' ? doubtfulWords(edits.doc).length : 0)
+
 const pages = (n: number): string => `${n} ${n === 1 ? 'page' : 'pages'}`
 const message = computed(() => {
   const s = ocr.summary
@@ -74,6 +78,7 @@ const message = computed(() => {
   if (s.read === 0) return s.stopped ? 'Stopped. No pages were read.' : failed.trim()
   if (s.words === 0) return `No text was found on ${pages(s.read)}.${failed}`
   return `${s.stopped ? 'Stopped. ' : ''}Text found on ${pages(s.read)}. You can now search, select and copy it.${failed}`
+    + (doubtful.value > 0 ? ` ${doubtful.value} ${doubtful.value === 1 ? 'word' : 'words'} may be wrong.` : '')
 })
 
 function open(): void {
@@ -116,7 +121,13 @@ async function text(): Promise<void> {
       </template>
       <template v-else>
         <p data-ocr-result>{{ message }}</p>
-        <div class="flex gap-2">
+        <div class="flex flex-wrap gap-2">
+          <Button
+            v-if="doubtful > 0" size="sm" variant="primary" data-ocr-review
+            @click="ocr.dismiss(); dialogs.show('ocr-review')"
+          >
+            Check words
+          </Button>
           <Button v-if="(ocr.summary?.words ?? 0) > 0" size="sm" data-ocr-text @click="text">Download text</Button>
           <Button v-else size="sm" data-ocr-again @click="open">Try again</Button>
           <Button size="sm" variant="ghost" data-ocr-done @click="ocr.dismiss(); offer = false">Close</Button>

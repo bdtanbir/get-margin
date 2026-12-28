@@ -15,6 +15,16 @@ const yMax = (q: Quad): number => Math.max(q[1]!, q[3]!, q[5]!, q[7]!)
 const xMin = (q: Quad): number => Math.min(q[0]!, q[2]!, q[4]!, q[6]!)
 const xMax = (q: Quad): number => Math.max(q[0]!, q[2]!, q[4]!, q[6]!)
 
+const beyond = (v: number, from: number, to: number): number => (v < from ? from - v : v > to ? v - to : 0)
+
+/** The direction a line runs in, or undefined when that is level. */
+function slope(chars: ReadonlyArray<{ quad: Quad }>): [number, number] | undefined {
+  const first = chars[0]?.quad, last = chars[chars.length - 1]?.quad
+  if (!first || !last) return undefined
+  const x = last[2] - first[0], y = last[3] - first[1], length = Math.hypot(x, y)
+  return Math.abs(y) > Math.max(0.5, length * 0.005) ? [x / length, y / length] : undefined
+}
+
 /**
  * The character nearest a point in PAGE SPACE.
  *
@@ -27,6 +37,32 @@ export function charAt(index: PageQuadIndex, x: number, y: number): CharRef | un
   let bestDistance = Infinity
 
   index.lines.forEach((line, l) => {
+    const along = slope(line.chars)
+    if (along) {
+      // The same measure, taken along the line and across it. The upright
+      // boxes of tilted lines overlap, so by those a point on one line can
+      // belong to its neighbour, and a drag would redact both.
+      const [ux, uy] = along
+      const s = x * ux + y * uy, t = y * ux - x * uy
+      const spans = line.chars.map((c) => {
+        const q = c.quad, ss: number[] = [], ts: number[] = []
+        for (let i = 0; i < 8; i += 2) {
+          ss.push(q[i]! * ux + q[i + 1]! * uy)
+          ts.push(q[i + 1]! * ux - q[i]! * uy)
+        }
+        return { s0: Math.min(...ss), s1: Math.max(...ss), t0: Math.min(...ts), t1: Math.max(...ts) }
+      })
+      const across = beyond(t, Math.min(...spans.map((c) => c.t0)) - LINE_SLACK, Math.max(...spans.map((c) => c.t1)) + LINE_SLACK)
+      spans.forEach((c, i) => {
+        const distance = across * 1000 + beyond(s, c.s0, c.s1)
+        if (distance < bestDistance) {
+          bestDistance = distance
+          best = { line: l, char: i }
+        }
+      })
+      return
+    }
+
     const [, y0, , y1] = line.bbox
     const top = Math.min(y0, y1) - LINE_SLACK
     const bottom = Math.max(y0, y1) + LINE_SLACK

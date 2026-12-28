@@ -426,6 +426,22 @@ describe('PdfService.regionCrop', () => {
   })
 })
 
+describe('PdfService.find across merged files', () => {
+  it('searches every file, in the order the pages are in', () => {
+    const s = new PdfService()
+    const { sourceId: a } = s.open(bytes('multi-page'))
+    const { sourceId: b } = s.addSource(bytes('simple-text'))
+    expect(s.find('Hello margin').matches).toHaveLength(0)
+    const pages = [{ sourceId: a, sourceIndex: 1 }, { sourceId: b, sourceIndex: 0 }, { sourceId: a, sourceIndex: 0 }]
+    const found = s.find('Hello margin', {}, 500, pages).matches
+    expect(found.length).toBeGreaterThan(0)
+    expect(new Set(found.map((m) => `${m.sourceId}:${m.page}`))).toEqual(new Set([`${b}:0`]))
+    const e = s.find('e', {}, 500, pages).matches.map((m) => `${m.sourceId}:${m.page}`)
+    expect([...new Set(e)]).toEqual(pages.map((p) => `${p.sourceId}:${p.sourceIndex}`))
+    s.close()
+  })
+})
+
 describe('PdfService recognised text', () => {
   const layer = {
     languages: ['ben'],

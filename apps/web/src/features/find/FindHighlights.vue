@@ -9,11 +9,11 @@ const find = useFindStore()
 /**
  * Matches on THIS page, with the current one marked.
  *
- * Keyed by source index: a match carries the page it was found on in the
- * source document, which is what this page was rendered from.
+ * Keyed by source page: a match carries the file and the page in it, which
+ * is what this page was rendered from.
  */
 const marks = computed(() =>
-  find.onPage(props.page.sourceIndex).map((match) => ({
+  find.onPage(props.page).map((match) => ({
     current: match === find.active,
     polygons: match.quads.map(
       (q) => `${q[0]},${q[1]} ${q[2]},${q[3]} ${q[6]},${q[7]} ${q[4]},${q[5]}`,

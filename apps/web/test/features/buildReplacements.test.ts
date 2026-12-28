@@ -24,12 +24,13 @@ function match(over: Partial<PageMatch> = {}): PageMatch {
     baseline: 14,
     color: [0, 0, 0],
     quads: Array.from({ length: end - start }, (_, i) => quad(start + i)),
+    lineRect: { x: 0, y: 0, w: lineText.length * 10, h: 18 },
     ...over,
   }
 }
 
 const ctx = (over: Partial<Parameters<typeof buildReplacements>[2]> = {}) => ({
-  pageIdFor: (p: number) => `p${p}`,
+  pageIdFor: (m: PageMatch) => `p${m.page}`,
   sampleFor: () => ({ color: [1, 1, 1] as [number, number, number], confidence: 1, samples: 100 }),
   // The default is "nothing on this line yet", which is what every case
   // below except the already-patched block is about.
@@ -161,6 +162,19 @@ describe('buildReplacements on a scan', () => {
     expect(plan.patches).toEqual([])
     expect(plan.skipped).toHaveLength(1)
   })
+
+  it('skips a scanned line that is not level, where the cover would hide its neighbours', () => {
+    const at = (x: number, y: number): Quad => [x, y, x + 10, y, x, y + 12, x + 10, y + 12]
+    const planned = (quads: Quad[], scanned = true) =>
+      buildReplacements([match({ ...(scanned ? { hidden: true as const } : {}), quads })], 'a', ctx()).patches.length
+    expect(planned([at(0, 0), at(200, 1)])).toBe(1)
+    expect(planned([at(0, 0), at(200, 8)])).toBe(0)
+    // Upside down, and on its side.
+    expect(planned([[200, 12, 190, 12, 200, 0, 190, 0]])).toBe(0)
+    expect(planned([[0, 0, 0, 10, -12, 0, -12, 10]])).toBe(0)
+    // Printed text is lifted off, not covered.
+    expect(planned([at(0, 0), at(200, 8)], false)).toBe(1)
+  })
 })
 
 describe('buildReplacements', () => {
@@ -170,6 +184,12 @@ describe('buildReplacements', () => {
     expect(plan.patches[0]!.fontFamily).toBe('Outfit')
     const other = buildReplacements([match({ font: 'Calibri' })], 'a', ctx({ familyOf }))
     expect(other.patches[0]!.fontFamily).toBe('Inter')
+  })
+
+  // Given the match's own box, the preview shrank the whole line to fit it.
+  it('gives the patch the box of the line, not of the word that matched', () => {
+    const plan = buildReplacements([match({ start: 4, end: 7 })], 'dog', ctx())
+    expect(plan.patches[0]!.rect).toEqual({ x: 0, y: 0, w: 220, h: 18 })
   })
 
   it('turns one match into one patch', () => {
@@ -267,7 +287,7 @@ describe('buildReplacements', () => {
     const plan = buildReplacements(
       [match({ page: 0 }), match({ page: 9, lineText: 'the gone' })],
       'a',
-      ctx({ pageIdFor: (p: number) => (p === 9 ? undefined : `p${p}`) }),
+      ctx({ pageIdFor: (m: PageMatch) => (m.page === 9 ? undefined : `p${m.page}`) }),
     )
     expect(plan.patches).toHaveLength(1)
     expect(plan.skipped).toHaveLength(1)
@@ -279,7 +299,7 @@ describe('buildReplacements', () => {
       [match({ lineIndex: 0, lineText: 'the a' }), match({ lineIndex: 1, lineText: 'the b' })],
       'x',
       ctx({
-        sampleFor: (_p: number, m: PageMatch) =>
+        sampleFor: (m: PageMatch) =>
           m.lineIndex === 1
             ? { color: [0.5, 0.5, 0.5] as [number, number, number], confidence: 0.2, samples: 50 }
             : { color: [1, 1, 1] as [number, number, number], confidence: 1, samples: 50 },

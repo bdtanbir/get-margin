@@ -14,6 +14,7 @@ import MetadataDialog from '@/features/metadata/MetadataDialog.vue'
 import CompressDialog from '@/features/compress/CompressDialog.vue'
 import ImageExport from '@/features/export/ImageExport.vue'
 import OcrDialog from '@/features/ocr/OcrDialog.vue'
+import OcrReview from '@/features/ocr/OcrReview.vue'
 import OcrBar from '@/features/ocr/OcrBar.vue'
 import TelemetryConsent from '@/features/settings/TelemetryConsent.vue'
 import HelpPanel from '@/features/help/HelpPanel.vue'
@@ -113,6 +114,7 @@ function record(err: Error): void {
     <CompressDialog v-if="dialogs.isOpen('compress')" @close="dialogs.close()" />
     <ImageExport v-if="dialogs.isOpen('images')" @close="dialogs.close()" />
     <OcrDialog v-if="dialogs.isOpen('ocr')" @close="dialogs.close()" />
+    <OcrReview v-if="dialogs.isOpen('ocr-review')" @close="dialogs.close()" />
     <HelpPanel v-if="dialogs.isOpen('help')" @close="dialogs.close()" />
     <ToolsGuide v-if="dialogs.isOpen('tools-guide')" @close="dialogs.close()" />
     <!--
