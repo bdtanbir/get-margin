@@ -24,5 +24,17 @@ scans, the number pages and the earlier sample score as before.
 - Some conjuncts standing alone (ঞ্চ, ধ্ব) are wrong or missing. শ্রদ্ধা came out as শুদ্ধ.
 - Text at a slant on a level page, such as a stamp, is not read.
 - Whether a printed box is ticked is not told.
-- With English alone chosen, Bangla comes out as nonsense, and editing such a line
-  covers only part of it. Both languages have to be chosen.
+
+## Bangla on a page read in English
+
+With English alone chosen, Bangla comes out as nonsense, and editing such a line covers
+only part of it. The app now says so after reading, and offers to read those pages again
+with both languages (and remembers both for next time).
+
+It goes by two things together (`packages/pdf-core/src/ocr/headlines.ts`,
+`features/ocr/bangla.ts`): words that hang from a line along their top, and nothing read
+there with certainty. Three such words on a page are enough, and then one or two on the
+other pages count as well. In the seven test files every page with Bangla text was
+noticed, and no English one. A page whose only Bangla is the taka sign needs no second
+reading. Hindi looks the same to it, and Bangla chosen alone for an English page is not
+noticed.

@@ -69,6 +69,9 @@ const state = computed(() => {
 /** Only asked for once a run is over: it looks at every word. */
 const doubtful = computed(() => state.value === 'done' ? doubtfulWords(edits.doc).length : 0)
 
+/** Pages to be read again: while there are any, the words are not worth checking. */
+const missed = computed(() => state.value === 'done' ? ocr.missedBangla.length : 0)
+
 const pages = (n: number): string => `${n} ${n === 1 ? 'page' : 'pages'}`
 const message = computed(() => {
   const s = ocr.summary
@@ -76,6 +79,11 @@ const message = computed(() => {
   const failed = s.failed > 0 ? ` ${pages(s.failed)} could not be read.` : ''
   if (s.error) return s.error
   if (s.read === 0) return s.stopped ? 'Stopped. No pages were read.' : failed.trim()
+  if (missed.value > 0) {
+    const found = s.words > 0 ? `Text found on ${pages(s.read)}.` : `No text was found on ${pages(s.read)}.`
+    return `${s.stopped ? 'Stopped. ' : ''}${found} But ${pages(missed.value)} ${missed.value === 1 ? 'seems' : 'seem'} to have `
+      + `Bangla (বাংলা), and only English was read: the Bangla text is missing or wrong.${failed}`
+  }
   if (s.words === 0) return `No text was found on ${pages(s.read)}.${failed}`
   return `${s.stopped ? 'Stopped. ' : ''}Text found on ${pages(s.read)}. You can now search, copy and edit it.${failed}`
     + (doubtful.value > 0 ? ` ${doubtful.value} ${doubtful.value === 1 ? 'word' : 'words'} may be wrong.` : '')
@@ -122,8 +130,11 @@ async function text(): Promise<void> {
       <template v-else>
         <p data-ocr-result>{{ message }}</p>
         <div class="flex flex-wrap gap-2">
+          <Button v-if="missed > 0" size="sm" variant="primary" data-ocr-add-bangla @click="ocr.addBangla()">
+            Read again with বাংলা
+          </Button>
           <Button
-            v-if="doubtful > 0" size="sm" variant="primary" data-ocr-review
+            v-else-if="doubtful > 0" size="sm" variant="primary" data-ocr-review
             @click="ocr.dismiss(); dialogs.show('ocr-review')"
           >
             Check words

@@ -46,7 +46,7 @@ describe('takeTaka', () => {
     const before = drawn('৳', faces[0]!)
     const grey = before.slice()
     const taka = takeTaka(grey, W, H)
-    const image = { bytes: grey, width: W, height: H, scale: 1, toPage: [1, 0, 0, 1, 0, 0] as [number, number, number, number, number, number], sideways: false, tables: [], taka }
+    const image = { bytes: grey, width: W, height: H, scale: 1, toPage: [1, 0, 0, 1, 0, 0] as [number, number, number, number, number, number], sideways: false, tables: [], taka, headlines: [] }
     const back = withSignsBack(image, taka)
     expect(back.taka).toEqual([])
     expect(back.bytes).toEqual(before)

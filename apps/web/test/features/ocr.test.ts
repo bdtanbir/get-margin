@@ -23,7 +23,7 @@ const page = (text: string): OcrPage => ({
   }],
 })
 
-const sure = (p: OcrPage) => ({ page: p, certainty: 95 })
+const sure = (p: OcrPage) => ({ page: p, certainty: 95, missedBangla: 0 })
 
 const client = {
   render: vi.fn(async () => null),
@@ -94,6 +94,37 @@ describe('reading pages', () => {
     expect(ocr.running).toBe(false)
   })
 
+  it('offers to read a page again with Bangla, but not one edited since', async () => {
+    localStorage.clear()
+    const edits = useEditsStore(), ocr = useOcrStore()
+    const missed = async () => ({ ...sure(page('nonsense')), missedBangla: 5 })
+    read.mockImplementationOnce(missed)
+    await ocr.run([target(0), target(2)], ['eng'])
+    expect(ocr.missedBangla.map((t) => t.sourceIndex)).toEqual([0])
+    startOcrEngine.mockClear()
+    await ocr.addBangla()
+    expect(startOcrEngine.mock.calls[0]![0]).toEqual(['eng', 'ben'])
+    expect(ocr.summary).toMatchObject({ read: 1, missedBangla: [] })
+    expect(localStorage.getItem('margin.ocr.languages')).toBe('eng+ben')
+
+    read.mockImplementationOnce(missed)
+    await ocr.run([target(0)], ['eng'])
+    const pageId = edits.doc.pageOrder[0]!
+    edits.applyOp({ type: 'addObject', object: { id: 'edit', pageId, kind: 'textPatch' } as never }, 'Edit')
+    expect(ocr.missedBangla).toEqual([])
+  })
+
+  it('takes a word or two for Bangla only beside a page full of it', async () => {
+    const ocr = useOcrStore()
+    const found = (n: number) => read.mockImplementationOnce(async () => ({ ...sure(page('x')), missedBangla: n }))
+    found(2); found(0)
+    await ocr.run([target(0), target(2)], ['eng'])
+    expect(ocr.missedBangla).toEqual([])
+    found(2); found(9)
+    await ocr.run([target(0), target(2)], ['eng'])
+    expect(ocr.missedBangla.map((t) => t.sourceIndex)).toEqual([0, 2])
+  })
+
   it('writes nothing into the next document when this one is closed', async () => {
     const edits = useEditsStore(), ocr = useOcrStore()
     read.mockImplementationOnce(async () => { ocr.cancel(); return sure(page('late')) })
@@ -157,7 +188,7 @@ describe('which way up a page lies', () => {
     const draw = async (turn: number) => ({ turn, sideways: turn % 180 === 0 ? sideways : !sideways }) as never
     const engine = { read: async (image: { turn: number }) => {
       turns.push(image.turn)
-      return { page: page(`at ${image.turn}`), certainty: image.turn === right ? 94 : 35 }
+      return { page: page(`at ${image.turn}`), certainty: image.turn === right ? 94 : 35, missedBangla: 0 }
     } } as never
     return { turns, read: () => readPage(draw, engine, () => {}, new AbortController().signal) }
   }
@@ -168,7 +199,7 @@ describe('which way up a page lies', () => {
     [0, true, [270, 90, 0]],
   ])('finds the turn %i', async (right, sideways, tried) => {
     const p = lying(right, sideways)
-    expect((await p.read()).lines[0]!.words[0]!.text).toBe(`at ${right}`)
+    expect((await p.read()).page.lines[0]!.words[0]!.text).toBe(`at ${right}`)
     expect(p.turns).toEqual(tried)
   })
 })

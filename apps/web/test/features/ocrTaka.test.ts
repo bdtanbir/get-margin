@@ -3,6 +3,7 @@ import type { Line } from 'tesseract.js'
 import { unsureButLikely } from '@/features/ocr/tables'
 import { withTaka } from '@/features/ocr/taka'
 import { toOcrPage } from '@/features/ocr/toOcrPage'
+import { countBangla } from '@/features/ocr/bangla'
 
 type W = [text: string, x0: number, x1: number, confidence?: number]
 const line = (...words: W[]): Line => ({
@@ -62,5 +63,15 @@ describe('words the engine is unsure of', () => {
 
   it('puts right words that are none, and leaves খণ্ড', () => {
     expect(read(['খতু', 0, 40], ['খণের', 50, 90], ['খণ্ড', 100, 140], ['স্তী', 150, 190])).toEqual(['ঋতু', 'ঋণের', 'খণ্ড', 'স্ত্রী'])
+  })
+})
+
+describe('countBangla', () => {
+  const headlines = [0, 100, 200].map((x) => ({ from: x, to: x + 80, top: 102, bottom: 105 }))
+
+  it('needs words on a line where nothing was read with certainty', () => {
+    expect(countBangla(headlines, [line(['ETHIE', 0, 80, 40], ['AC', 100, 180, 20])])).toBe(3)
+    expect(countBangla(headlines, [])).toBe(3)
+    expect(countBangla(headlines, [line(['TOTAL', 0, 80])])).toBe(2)
   })
 })

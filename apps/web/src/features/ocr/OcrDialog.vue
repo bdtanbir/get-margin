@@ -9,7 +9,7 @@ import { useDocumentStore } from '@/stores/document'
 import { useEditsStore } from '@/stores/edits'
 import { useViewportStore } from '@/stores/viewport'
 import { getPdfClient } from '@/workers/pdfClient'
-import { OCR_ENGINE_MB, OCR_LANGUAGES, type OcrLanguage } from './languages'
+import { OCR_ENGINE_MB, OCR_LANGUAGES, rememberLanguages, startingLanguages, type OcrLanguage } from './languages'
 import { useOcrStore, type OcrTarget } from './ocrStore'
 import { downloadDocumentText } from './documentText'
 import { doubtfulWords } from './doubtful'
@@ -24,18 +24,6 @@ const surface = ref<HTMLElement | null>(null)
 useFocusTrap(surface, { onEscape: () => emit('close') })
 
 type Scope = 'scanned' | 'current' | 'range'
-const LAST_LANGUAGES = 'margin.ocr.languages'
-
-/** What was chosen last time; first time, English and the reader's own language. */
-function startingLanguages(): OcrLanguage[] {
-  const known = OCR_LANGUAGES.map((l) => l.code)
-  try {
-    const last = (localStorage.getItem(LAST_LANGUAGES) ?? '').split('+')
-    const kept = known.filter((c) => last.includes(c))
-    if (kept.length > 0) return kept
-  } catch { /* Storage can be switched off. */ }
-  return navigator.languages?.some((l) => l.toLowerCase().startsWith('bn')) ? ['eng', 'ben'] : ['eng']
-}
 const languages = ref<OcrLanguage[]>(startingLanguages())
 const scope = ref<Scope>('scanned')
 const range = ref('')
@@ -124,7 +112,7 @@ const anyRead = computed(() => Object.keys(edits.doc.ocr ?? {}).length > 0)
 const doubtful = computed(() => doubtfulWords(edits.doc).length)
 
 function start(): void {
-  try { localStorage.setItem(LAST_LANGUAGES, languages.value.join('+')) } catch { /* As above. */ }
+  rememberLanguages(languages.value)
   void ocr.run(targets.value.map((t) => ({ ...t })), [...languages.value])
   close()
 }

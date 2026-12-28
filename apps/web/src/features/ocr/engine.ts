@@ -3,6 +3,7 @@ import type { Page, PSM, RecognizeOptions } from 'tesseract.js'
 import { OCR_ENGINE_VERSION, type OcrLanguage } from './languages'
 import { familyToWrite, loadFont, measureText } from '@/lib/fonts'
 import { familyForLine } from '@/lib/fontMatch'
+import { countBangla } from './bangla'
 import { inColumns } from './columns'
 import { needsBangla, withBangla } from './numbers'
 import { hasGaps, inCells, linesOf, unsureButLikely, type TableReading } from './tables'
@@ -16,7 +17,8 @@ const START_TIMEOUT_MS = 120_000
 /** The face a scanned line is redrawn in, by the name its text goes by. Bangla has its own. */
 const FACE = familyForLine('GlyphLessFont')
 
-export type OcrReading = { page: OcrPage; certainty: number }
+/** `missedBangla`: how many Bangla words seem to be on the page, if that was not among the languages. */
+export type OcrReading = { page: OcrPage; certainty: number; missedBangla: number }
 
 export type OcrEngine = {
   /** Rejects if the page cannot be read in time; the engine is then unusable. */
@@ -128,6 +130,7 @@ export async function startOcrEngine(languages: OcrLanguage[], signal: AbortSign
         (text) => measureText(text, familyToWrite(text, FACE), 100) / 100, likely,
       ),
       certainty: certainty(data),
+      missedBangla: languages.includes('ben') ? 0 : countBangla(image.headlines, lines),
     }
   }
   return {

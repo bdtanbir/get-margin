@@ -3,13 +3,18 @@ import { defineStore } from 'pinia'
 import { ocrKey } from '@margin/pdf-core'
 import { useEditsStore } from '@/stores/edits'
 import { getPdfClient } from '@/workers/pdfClient'
+import { SURELY_BANGLA } from './bangla'
 import { startOcrEngine, type OcrEngine } from './engine'
-import type { OcrLanguage } from './languages'
+import { rememberLanguages, type OcrLanguage } from './languages'
 import { readPage } from './readPage'
 
 export type OcrTarget = { sourceId: string; sourceIndex: number; rotation: number }
 
-export type OcrSummary = { read: number; words: number; failed: number; stopped: boolean; error: string }
+export type OcrSummary = {
+  read: number; words: number; failed: number; stopped: boolean; error: string
+  /** Pages with Bangla on them that were read without it. */
+  missedBangla: OcrTarget[]
+}
 
 let runs = 0
 
@@ -45,13 +50,14 @@ export const useOcrStore = defineStore('ocr', () => {
     const controller = (abort = new AbortController())
     const { signal } = controller
     const undoKey = `ocr-${++runs}`
-    const result: OcrSummary = { read: 0, words: 0, failed: 0, stopped: false, error: '' }
+    const result: OcrSummary = { read: 0, words: 0, failed: 0, stopped: false, error: '', missedBangla: [] }
     running.value = loading.value = true
     done.value = 0
     parts.value = []
     total.value = targets.length
     summary.value = null
 
+    const bangla: Array<{ target: OcrTarget; words: number }> = []
     const queue = [...targets]
     /** One engine, taking the next page whenever it is free. */
     const lane = async (n: number): Promise<void> => {
@@ -65,13 +71,14 @@ export const useOcrStore = defineStore('ocr', () => {
           if (!target) return
           const { sourceId, sourceIndex, rotation } = target
           try {
-            const page = await readPage(
+            const { page, missedBangla } = await readPage(
               (turn) => getPdfClient().ocrImage(sourceId, sourceIndex, rotation + turn), engine, onProgress, signal,
             )
             signal.throwIfAborted()
             edits.applyOp(
               { type: 'setOcrPages', pages: { [ocrKey(sourceId, sourceIndex)]: page } }, 'Recognize text', undoKey,
             )
+            if (missedBangla > 0) bangla.push({ target, words: missedBangla })
             result.read++
             result.words += page.lines.reduce((n, l) => n + l.words.length, 0)
           } catch (e) {
@@ -90,6 +97,8 @@ export const useOcrStore = defineStore('ocr', () => {
     }
 
     await Promise.allSettled(Array.from({ length: engineCount(targets.length) }, (_, n) => lane(n)))
+    // One page that surely has Bangla on it speaks for a word or two on the others.
+    if (bangla.some((p) => p.words >= SURELY_BANGLA)) result.missedBangla = bangla.map((p) => p.target)
     if (signal.aborted) result.stopped = true
     // An engine that could not start leaves its pages to the other one. Pages
     // still waiting mean there was no other one.
@@ -106,6 +115,23 @@ export const useOcrStore = defineStore('ocr', () => {
     }
   }
 
+  /** Pages with Bangla on them that were read without it, and can be read again. */
+  const missedBangla = computed<OcrTarget[]>(() => {
+    if (!summary.value?.missedBangla.length) return []
+    // Not once edited: reading a page again renumbers the lines its edits belong to.
+    const edited = new Set(Object.values(edits.doc.objects).flatMap((o) => {
+      const page = o.kind === 'textPatch' ? edits.doc.pages[o.pageId] : undefined
+      return page ? [ocrKey(page.sourceId, page.sourceIndex)] : []
+    }))
+    return summary.value.missedBangla.filter((t) => !edited.has(ocrKey(t.sourceId, t.sourceIndex)))
+  })
+
+  async function addBangla(): Promise<void> {
+    const targets = missedBangla.value
+    rememberLanguages(['eng', 'ben'])
+    await run(targets, ['eng', 'ben'])
+  }
+
   /** Stop after the user asks; finished pages stay. */
   function stop(): void { abort?.abort() }
 
@@ -119,12 +145,12 @@ export const useOcrStore = defineStore('ocr', () => {
   }
 
   return {
-    running, loading, done, total, summary,
+    running, loading, done, total, summary, missedBangla,
     percent: computed(() => {
       const under = parts.value.reduce((a, b) => a + (b || 0), 0)
       return total.value ? Math.min(100, Math.round((100 * (done.value + under)) / total.value)) : 0
     }),
-    run, stop, cancel,
+    run, addBangla, stop, cancel,
     dismiss: (): void => { summary.value = null },
   }
 })

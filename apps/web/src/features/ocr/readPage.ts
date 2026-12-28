@@ -1,4 +1,4 @@
-import type { OcrImage, OcrPage } from '@margin/pdf-core'
+import type { OcrImage } from '@margin/pdf-core'
 import type { OcrEngine, OcrReading } from './engine'
 
 /** Read the right way up, even a poor photograph is above this... */
@@ -16,8 +16,9 @@ const LOST = 50
 export async function readPage(
   draw: (turn: number) => Promise<OcrImage>, engine: Pick<OcrEngine, 'read'>,
   onProgress: (part: number) => void, signal: AbortSignal,
-): Promise<OcrPage> {
+): Promise<OcrReading> {
   let best: OcrReading | undefined
+  let missedBangla = 0
   const image = await draw(0)
   const turns = image.sideways ? [270, 90, 0, 180] : [0, 180, 270, 90]
   for (const [i, turn] of turns.entries()) {
@@ -25,8 +26,9 @@ export async function readPage(
     if (i === 2 && best && best.certainty >= LOST) break
     signal.throwIfAborted()
     const reading = await engine.read(turn === 0 ? image : await draw(turn), onProgress)
+    missedBangla = Math.max(missedBangla, reading.missedBangla)
     if (!best || reading.certainty > best.certainty) best = reading
     if (best.certainty >= SURE) break
   }
-  return best!.page
+  return { ...best!, missedBangla }
 }

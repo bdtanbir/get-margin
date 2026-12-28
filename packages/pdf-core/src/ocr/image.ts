@@ -3,6 +3,7 @@ import type { PdfDocument } from '../engine.js'
 import { PDF_UNITS_PER_INCH } from '../raster.js'
 import { withoutBoxes } from './boxes.js'
 import { withoutFaintness } from './faint.js'
+import { findHeadlines, type Headline } from './headlines.js'
 import { withoutRules, type RuledTable } from './rules.js'
 import { findSkew } from './skew.js'
 import { takeTaka, type TakaSign } from './taka.js'
@@ -29,6 +30,8 @@ export type OcrImage = {
   tables: RuledTable[]
   /** The taka signs that were on it, which the engine cannot read. */
   taka: TakaSign[]
+  /** The lines that words hang from, as Bangla ones do. */
+  headlines: Headline[]
 }
 
 /** The picture with those taken back that were no taka signs. */
@@ -111,7 +114,7 @@ export function ocrImage(doc: PdfDocument, index: number, rotation = 0): OcrImag
     const bytes = new Uint8Array(header.length + clean.length)
     bytes.set(header)
     bytes.set(clean, header.length)
-    return { bytes, width, height, scale, toPage, sideways, tables, taka }
+    return { bytes, width, height, scale, toPage, sideways, tables, taka, headlines: findHeadlines(clean, width, height) }
   } finally {
     pixmap?.destroy()
     page.destroy()
