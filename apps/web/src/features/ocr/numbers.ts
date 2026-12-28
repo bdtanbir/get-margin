@@ -74,6 +74,8 @@ export function tidyNumber(text: string): string {
     // One ৪ is often reported twice, once in each script.
     out = out.replace(/8৪|৪8/g, (pair) => (bangla(text) >= latin(text) ? '৪' : pair))
     out = bangla(out) >= latin(out) ? out.replace(/8/g, '৪') : out.replace(/৪/g, '8')
+    // ৭ looks like a 9.
+    if (bangla(out) > latin(out)) out = out.replace(/9/g, '৭')
   }
   // The last group of a number has three digits, so two are a fraction.
   return out.replace(/(?<=[0-9০-৯])(?:,\.|\.,)(?=[0-9০-৯])/g, '.')

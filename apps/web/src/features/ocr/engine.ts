@@ -1,11 +1,12 @@
-import type { OcrImage, OcrPage } from '@margin/pdf-core'
+import { withSignsBack, type OcrImage, type OcrPage } from '@margin/pdf-core'
 import type { Page, PSM, RecognizeOptions } from 'tesseract.js'
 import { OCR_ENGINE_VERSION, type OcrLanguage } from './languages'
 import { familyToWrite, loadFont, measureText } from '@/lib/fonts'
 import { familyForLine } from '@/lib/fontMatch'
 import { inColumns } from './columns'
 import { needsBangla, withBangla } from './numbers'
-import { hasGaps, inCells, linesOf, type TableReading } from './tables'
+import { hasGaps, inCells, linesOf, unsureButLikely, type TableReading } from './tables'
+import { withTaka } from './taka'
 import { certainty, toOcrPage } from './toOcrPage'
 
 /** Most pages take a second or two. This is a page that will never finish. */
@@ -92,38 +93,45 @@ export async function startOcrEngine(languages: OcrLanguage[], signal: AbortSign
   // overlooks narrow ones. See `inColumns`. Left alone, the library takes a
   // page for one even block, and makes nonsense of a table.
   await layout(Mode.SINGLE_COLUMN)
+  const read = async (image: OcrImage, progress: (part: number) => void): Promise<OcrReading> => {
+    onProgress = progress
+    const picture = new Blob([image.bytes as BlobPart], { type: 'image/x-portable-graymap' })
+    const data = await recognize(picture)
+    // Anything read again is a small part of the work, and starts from 0.
+    onProgress = () => {}
+    let lines = linesOf(data)
+    if (languages.length > 1 && languages.includes('ben') && needsBangla(lines)) {
+      await speak(['ben'])
+      lines = withBangla(lines, linesOf(await recognize(picture)))
+      await speak(languages)
+    }
+    const signed = withTaka(lines, image.taka)
+    // Something was taken for a taka sign and was a letter: put it back, and read that.
+    if (signed.wrong.length > 0) return read(withSignsBack(image, signed.wrong), progress)
+    lines = signed.lines
+    const likely = unsureButLikely(lines)
+    const tables: TableReading[] = []
+    for (const table of image.tables) {
+      const reading: TableReading = { table, lines: [] }
+      tables.push(reading)
+      if (!hasGaps(lines, table)) continue
+      const { xs, ys } = table
+      const rectangle = { left: xs[0]!, top: ys[0]!, width: xs.at(-1)! - xs[0]!, height: ys.at(-1)! - ys[0]! }
+      await layout(Mode.SINGLE_BLOCK)
+      reading.lines = withTaka(linesOf(await recognize(picture, { rectangle })), image.taka.filter((s) =>
+        s.x0 > rectangle.left && s.x1 < rectangle.left + rectangle.width && s.y0 > rectangle.top && s.y1 < rectangle.top + rectangle.height)).lines
+      await layout(Mode.SINGLE_COLUMN)
+    }
+    return {
+      page: toOcrPage(
+        inCells(inColumns(lines, image.tables), tables), image, languages,
+        (text) => measureText(text, familyToWrite(text, FACE), 100) / 100, likely,
+      ),
+      certainty: certainty(data),
+    }
+  }
   return {
-    async read(image, progress) {
-      onProgress = progress
-      const picture = new Blob([image.bytes as BlobPart], { type: 'image/x-portable-graymap' })
-      const data = await recognize(picture)
-      // Anything read again is a small part of the work, and starts from 0.
-      onProgress = () => {}
-      let lines = linesOf(data)
-      if (languages.length > 1 && languages.includes('ben') && needsBangla(lines)) {
-        await speak(['ben'])
-        lines = withBangla(lines, linesOf(await recognize(picture)))
-        await speak(languages)
-      }
-      const tables: TableReading[] = []
-      for (const table of image.tables) {
-        const reading: TableReading = { table, lines: [] }
-        tables.push(reading)
-        if (!hasGaps(lines, table)) continue
-        const { xs, ys } = table
-        const rectangle = { left: xs[0]!, top: ys[0]!, width: xs.at(-1)! - xs[0]!, height: ys.at(-1)! - ys[0]! }
-        await layout(Mode.SINGLE_BLOCK)
-        reading.lines = linesOf(await recognize(picture, { rectangle }))
-        await layout(Mode.SINGLE_COLUMN)
-      }
-      return {
-        page: toOcrPage(
-          inCells(inColumns(lines, image.tables), tables), image, languages,
-          (text) => measureText(text, familyToWrite(text, FACE), 100) / 100,
-        ),
-        certainty: certainty(data),
-      }
-    },
+    read,
     close() {
       signal.removeEventListener('abort', stop)
       close()

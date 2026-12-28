@@ -1,5 +1,5 @@
 import type { OcrImage } from '@margin/pdf-core'
-import type { Line, Page } from 'tesseract.js'
+import type { Line, Page, Word } from 'tesseract.js'
 
 export type RuledTable = OcrImage['tables'][number]
 /** What is read of one table by itself, beside the page it is on. */
@@ -10,6 +10,23 @@ export const MIN_CONFIDENCE = 30
 
 export const linesOf = (page: Pick<Page, 'blocks'>): Line[] =>
   (page.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines))
+
+/**
+ * Words the engine gives nearly nothing for, in a line it otherwise reads
+ * well. There is a word there, so it is kept for the reader to check: left
+ * out, an amount would be missing without a sign of it.
+ */
+export function unsureButLikely(lines: Line[]): Set<Word> {
+  return new Set(lines.flatMap(({ words }) => {
+    const sure = words.filter((w) => w.confidence >= 80 && /[\p{L}\p{N}]/u.test(w.text)).length
+    if (sure === 0 || sure * 2 < words.length) return []
+    return words.filter((w, i) => {
+      const letters = w.text.match(/[\p{L}\p{M}\p{N}]/gu)?.length ?? 0
+      // A bracket or a slash between words, as in "Name / নাম" or "Amount (৳)".
+      return letters === 0 ? i > 0 && w.confidence >= 45 && /^[()/:]+$/.test(w.text) : letters >= (sure > 1 ? 2 : 3)
+    })
+  }))
+}
 
 type Cells = Map<number, Line[]>
 

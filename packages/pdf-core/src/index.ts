@@ -21,7 +21,7 @@ export {
 } from './write/patchRuns.js'
 export { EDIT_DOCUMENT_VERSION, emptyEditDocument, OBJECT_KINDS, ocrKey } from './write/types.js'
 export type { OcrPage, OcrLine, OcrWord } from './write/types.js'
-export { ocrImage, evenLighting, isUneven, type OcrImage } from './ocr/image.js'
+export { ocrImage, withSignsBack, evenLighting, isUneven, type OcrImage } from './ocr/image.js'
 export { nativeCharCount, imageCoverage } from './ocr/detect.js'
 export { listFields, fieldKey, hasAcroForm } from './write/fields.js'
 export { resolveTokens, batesNumber } from './write/objects/stamp.js'

@@ -1,8 +1,15 @@
 import type { OcrImage, OcrLine, OcrPage, OcrWord } from '@margin/pdf-core'
-import type { Line, Page } from 'tesseract.js'
+import type { Line, Page, Word } from 'tesseract.js'
 import { DOUBTFUL } from './doubtful'
 import { isOddNumber, tidyNumber } from './numbers'
 import { linesOf, MIN_CONFIDENCE } from './tables'
+
+/**
+ * Letters the engine takes for one another, put right where what it read is
+ * no word: ঋণ and ঋতু come back as খণ and খতু, স্ত্রী as স্তী. খণ্ড is a word.
+ */
+const tidyWord = (text: string): string =>
+  text.replace(/^খ(?=তু|ণ(?!্)|ষি|দ্ধি)/, 'ঋ').replace(/^স্তী/, 'স্ত্রী')
 
 /** Stricter for things with no letter or digit in them, such as `|` or `~`. */
 const MIN_SYMBOL_CONFIDENCE = 70
@@ -35,7 +42,7 @@ function sizeOf(words: Array<{ text: string; length: number }>, height: number, 
  */
 export function toOcrPage(
   read: Line[], image: Pick<OcrImage, 'toPage' | 'scale'>, languages: string[],
-  measure?: (text: string) => number,
+  measure?: (text: string) => number, likely?: ReadonlySet<Word>,
 ): OcrPage {
   const [a, b, c, d, e, f] = image.toPage
   const at = (x: number, y: number): { x: number; y: number } =>
@@ -51,9 +58,9 @@ export function toOcrPage(
       // Bangla vowels arrive in pieces from some engines; one spelling
       // is what makes a search for them match.
       const said = word.text.normalize('NFC').trim()
-      const text = tidyNumber(said)
+      const text = tidyWord(tidyNumber(said))
       const least = /[\p{L}\p{N}]/u.test(text) ? MIN_CONFIDENCE : MIN_SYMBOL_CONFIDENCE
-      if (text === '' || word.confidence < least) continue
+      if (text === '' || (word.confidence < least && !likely?.has(word))) continue
       const p = at(word.bbox.x0, word.bbox.y0), q = at(word.bbox.x1, word.bbox.y1)
       const { bbox } = word
       lengths.push({ text, length: (upright ? bbox.y1 - bbox.y0 : bbox.x1 - bbox.x0) / image.scale })

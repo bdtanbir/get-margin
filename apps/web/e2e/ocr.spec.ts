@@ -216,6 +216,18 @@ test('Bangla numbers are not taken for English ones when both languages are read
   expect(text).not.toMatch(/[0-9]/)
 })
 
+test('the taka sign is read as one, in front of its amount', async ({ page }) => {
+  await open(page, fileURLToPath(new URL('./fixtures/scan-taka.pdf', import.meta.url)))
+  await page.locator('[data-ocr-offer]').click()
+  await page.locator('[data-ocr-lang="ben"]').check()
+  await page.locator('[data-ocr-start]').click()
+  await expect(page.locator('[data-ocr-result]')).toContainText('Text found on 1 page', { timeout: 45_000 })
+  const download = page.waitForEvent('download')
+  await page.locator('[data-ocr-text]').first().click()
+  const text = readFileSync(await (await download).path(), 'utf8')
+  for (const amount of ['8.00', '960.00', '35.00', '420.00', '150.00', '300.00', '1,680.00', '84.00']) expect(text).toContain(`৳${amount}`)
+})
+
 test.describe('offline', () => {
   test.use({ serviceWorkers: 'allow' })
   test('a scan is read with the network cut, once one has been read before', async ({ page, context }, testInfo) => {

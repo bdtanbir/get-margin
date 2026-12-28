@@ -2,8 +2,10 @@ import * as mupdf from 'mupdf'
 import type { PdfDocument } from '../engine.js'
 import { PDF_UNITS_PER_INCH } from '../raster.js'
 import { withoutBoxes } from './boxes.js'
+import { withoutFaintness } from './faint.js'
 import { withoutRules, type RuledTable } from './rules.js'
 import { findSkew } from './skew.js'
+import { takeTaka, type TakaSign } from './taka.js'
 
 /** What the engine reads best. */
 const OCR_DPI = 300
@@ -25,6 +27,19 @@ export type OcrImage = {
   sideways: boolean
   /** The ruled tables on it. */
   tables: RuledTable[]
+  /** The taka signs that were on it, which the engine cannot read. */
+  taka: TakaSign[]
+}
+
+/** The picture with those taken back that were no taka signs. */
+export function withSignsBack(image: OcrImage, signs: TakaSign[]): OcrImage {
+  const bytes = image.bytes.slice()
+  const start = bytes.length - image.width * image.height
+  for (const { x0, y0, x1, y1, pixels } of signs) {
+    const wide = x1 - x0
+    for (let y = y0; y < y1; y++) bytes.set(pixels.subarray((y - y0) * wide, (y - y0 + 1) * wide), start + y * image.width + x0)
+  }
+  return { ...image, bytes, taka: image.taka.filter((s) => !signs.includes(s)) }
 }
 
 /** Grey pixels without the padding MuPDF leaves at the end of each row. */
@@ -46,8 +61,21 @@ export function ocrImage(doc: PdfDocument, index: number, rotation = 0): OcrImag
   doc.pageGeometry(index)
   const page = doc._raw().loadPage(index)
   const { Matrix } = mupdf
-  const draw = (matrix: mupdf.Matrix): mupdf.Pixmap =>
-    page.toPixmap(matrix, mupdf.ColorSpace.DeviceGray, false, true)
+  // Without the fields of a form: they are filled in, not read, and their
+  // frames come out as letters.
+  const draw = (matrix: mupdf.Matrix): mupdf.Pixmap => {
+    const pixmap = new mupdf.Pixmap(mupdf.ColorSpace.DeviceGray, mupdf.Rect.transform(page.getBounds(), matrix), false)
+    pixmap.clear(255)
+    const device = new mupdf.DrawDevice(Matrix.identity, pixmap)
+    try {
+      page.runPageContents(device, matrix)
+      page.runPageAnnots(device, matrix)
+      device.close()
+    } finally {
+      device.destroy()
+    }
+    return pixmap
+  }
   let pixmap: mupdf.Pixmap | undefined
   try {
     const bounds = page.getBounds()
@@ -75,12 +103,15 @@ export function ocrImage(doc: PdfDocument, index: number, rotation = 0): OcrImag
     ) as OcrImage['toPage']
     const { grey, width, height } = greyOf(pixmap)
     const { grey: unruled, tables } = withoutRules(uneven ? evenLighting(grey, width, height) : grey, width, height)
-    const clean = withoutBoxes(unruled, width, height)
+    const boxless = withoutBoxes(unruled, width, height)
+    // Evening the light has already darkened what is faint, and once more is too much.
+    const clean = uneven ? boxless : withoutFaintness(boxless, width, height)
+    const taka = takeTaka(clean, width, height)
     const header = new TextEncoder().encode(`P5\n${width} ${height}\n255\n`)
     const bytes = new Uint8Array(header.length + clean.length)
     bytes.set(header)
     bytes.set(clean, header.length)
-    return { bytes, width, height, scale, toPage, sideways, tables }
+    return { bytes, width, height, scale, toPage, sideways, tables, taka }
   } finally {
     pixmap?.destroy()
     page.destroy()
