@@ -93,6 +93,26 @@ const blocksAgree = (facts: PageFacts, a: Row, b: Row): boolean =>
   a.block === b.block ||
   (facts.rowsInBlock.get(a.block) === 1 && facts.rowsInBlock.get(b.block) === 1)
 
+/**
+ * How many other rows stand beside each one, on its baseline. Only for
+ * scanned text: in a scan nothing else tells a column of a table from a
+ * paragraph, and editing one amount would redraw the whole column.
+ */
+function besideOf(index: PageQuadIndex, rows: Row[]): Map<Row, number> {
+  const beside = new Map<Row, number>()
+  for (const row of rows) {
+    if (!index.lines[row.lines[0]!]!.hidden) continue
+    beside.set(row, rows.filter((r) => r !== row && Math.abs(r.baseline - row.baseline) < 0.3 * row.size).length)
+  }
+  return beside
+}
+
+/** Rows of a table: three cells across, or two set wider apart than running text. */
+function areCells(a: Row, b: Row, beside: Map<Row, number>): boolean {
+  const across = Math.max(beside.get(a) ?? 0, beside.get(b) ?? 0)
+  return across >= 2 || (across === 1 && b.baseline - a.baseline > 1.8 * a.size)
+}
+
 /** Whether `next` continues the paragraph made of `rows`. */
 function continues(rows: Row[], next: Row, facts: PageFacts): boolean {
   const first = rows[0]!
@@ -186,10 +206,11 @@ export function paragraphAt(
   // Paragraphs over the whole page, so the clicked row lands in the one
   // that STARTS where the document's paragraph starts.
   const facts = factsOf(rows)
+  const beside = besideOf(index, rows)
   const groups: Row[][] = []
   for (const row of rows) {
     const current = groups[groups.length - 1]
-    if (current && continues(current, row, facts)) current.push(row)
+    if (current && !areCells(current[current.length - 1]!, row, beside) && continues(current, row, facts)) current.push(row)
     else groups.push([row])
   }
 

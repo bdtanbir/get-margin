@@ -1,8 +1,7 @@
 import type { OcrImage, OcrLine, OcrPage, OcrWord } from '@margin/pdf-core'
 import type { Page } from 'tesseract.js'
+import { inCells, MIN_CONFIDENCE, type TableReading } from './tables'
 
-/** Below this a "word" is almost always a smudge, a rule or a photograph. */
-const MIN_CONFIDENCE = 30
 /** Stricter for things with no letter or digit in them, such as `|` or `~`. */
 const MIN_SYMBOL_CONFIDENCE = 70
 
@@ -34,51 +33,49 @@ function sizeOf(words: Array<{ text: string; length: number }>, height: number, 
  */
 export function toOcrPage(
   page: Pick<Page, 'blocks'>, image: Pick<OcrImage, 'toPage' | 'scale'>, languages: string[],
-  measure?: (text: string) => number,
+  measure?: (text: string) => number, tables: TableReading[] = [],
 ): OcrPage {
   const [a, b, c, d, e, f] = image.toPage
   const at = (x: number, y: number): { x: number; y: number } =>
     ({ x: a * x + c * y + e, y: b * x + d * y + f })
 
   const lines: OcrLine[] = []
-  for (const block of page.blocks ?? []) {
-    for (const line of block.paragraphs.flatMap((p) => p.lines)) {
-      const words: OcrWord[] = []
-      const lengths: Array<{ text: string; length: number }> = []
-      const { x0, y0, x1, y1 } = line.baseline
-      const upright = Math.abs(y1 - y0) > Math.abs(x1 - x0)
-      for (const word of line.words) {
-        // Bangla vowels arrive in pieces from some engines; one spelling
-        // is what makes a search for them match.
-        const text = word.text.normalize('NFC').trim()
-        const least = /[\p{L}\p{N}]/u.test(text) ? MIN_CONFIDENCE : MIN_SYMBOL_CONFIDENCE
-        if (text === '' || word.confidence < least) continue
-        const p = at(word.bbox.x0, word.bbox.y0), q = at(word.bbox.x1, word.bbox.y1)
-        const { bbox } = word
-        lengths.push({ text, length: (upright ? bbox.y1 - bbox.y0 : bbox.x1 - bbox.x0) / image.scale })
-        words.push({
-          text,
-          box: [Math.min(p.x, q.x), Math.min(p.y, q.y), Math.max(p.x, q.x), Math.max(p.y, q.y)],
-          confidence: Math.round(word.confidence),
-        })
-      }
-      if (words.length === 0) continue
-      // The engine measures baselines to the pixel, so a level line comes back
-      // off by a hair, each by a different one. In this picture the page's
-      // own tilt is already gone: what is left of it is the measuring.
-      const hair = !upright && Math.abs(y1 - y0) <= line.rowAttributes.rowHeight / 3
-      const middle = (y0 + y1) / 2
-      const from = at(x0, hair ? middle : y0), to = at(x1, hair ? middle : y1)
-      const length = Math.hypot(to.x - from.x, to.y - from.y)
-      if (length < 0.1) continue
-      const dir = { x: (to.x - from.x) / length, y: (to.y - from.y) / length }
-      lines.push({
-        words,
-        baseline: from,
-        dir,
-        size: Math.max(1, sizeOf(lengths, line.rowAttributes.rowHeight / image.scale, measure)),
+  for (const line of inCells(page, tables)) {
+    const words: OcrWord[] = []
+    const lengths: Array<{ text: string; length: number }> = []
+    const { x0, y0, x1, y1 } = line.baseline
+    const upright = Math.abs(y1 - y0) > Math.abs(x1 - x0)
+    for (const word of line.words) {
+      // Bangla vowels arrive in pieces from some engines; one spelling
+      // is what makes a search for them match.
+      const text = word.text.normalize('NFC').trim()
+      const least = /[\p{L}\p{N}]/u.test(text) ? MIN_CONFIDENCE : MIN_SYMBOL_CONFIDENCE
+      if (text === '' || word.confidence < least) continue
+      const p = at(word.bbox.x0, word.bbox.y0), q = at(word.bbox.x1, word.bbox.y1)
+      const { bbox } = word
+      lengths.push({ text, length: (upright ? bbox.y1 - bbox.y0 : bbox.x1 - bbox.x0) / image.scale })
+      words.push({
+        text,
+        box: [Math.min(p.x, q.x), Math.min(p.y, q.y), Math.max(p.x, q.x), Math.max(p.y, q.y)],
+        confidence: Math.round(word.confidence),
       })
     }
+    if (words.length === 0) continue
+    // The engine measures baselines to the pixel, so a level line comes back
+    // off by a hair, each by a different one. In this picture the page's
+    // own tilt is already gone: what is left of it is the measuring.
+    const hair = !upright && Math.abs(y1 - y0) <= line.rowAttributes.rowHeight / 3
+    const middle = (y0 + y1) / 2
+    const from = at(x0, hair ? middle : y0), to = at(x1, hair ? middle : y1)
+    const length = Math.hypot(to.x - from.x, to.y - from.y)
+    if (length < 0.1) continue
+    const dir = { x: (to.x - from.x) / length, y: (to.y - from.y) / length }
+    lines.push({
+      words,
+      baseline: from,
+      dir,
+      size: Math.max(1, sizeOf(lengths, line.rowAttributes.rowHeight / image.scale, measure)),
+    })
   }
   return { languages, lines }
 }

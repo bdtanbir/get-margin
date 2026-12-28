@@ -153,6 +153,22 @@ describe('paragraphAt', () => {
   })
 })
 
+describe('a table in a scan', () => {
+  const hidden = { hidden: true as const }
+  /** Columns one after the other, as OCR returns them. */
+  const columns = (xs: number[], step: number, text = '4,050.00'): PageQuadIndex =>
+    page(...xs.flatMap((x) => [0, 1, 2, 3].map((r) => line(text, x, 100 + r * step, hidden))))
+
+  it('gives a cell alone, not its whole column', () => {
+    expect(paragraphAt(columns([72, 200, 320], 16), 5)!.lines).toEqual([5])
+    expect(paragraphAt(columns([72, 320], 26), 5)!.lines).toEqual([5])
+  })
+
+  it('still joins the lines of a two-column article', () => {
+    expect(paragraphAt(columns([72, 320], 18, 'a line of running text here'), 5)!.lines).toEqual([4, 5, 6, 7])
+  })
+})
+
 describe('joinLineTexts', () => {
   it('joins rows with one space and a hyphen straight on', () => {
     expect(joinLineTexts(['the role, ', ' and work-', 'place'])).toBe('the role, and work-place')

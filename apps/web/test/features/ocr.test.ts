@@ -5,6 +5,7 @@ import type { OcrPage } from '@margin/pdf-core'
 import OcrDialog from '@/features/ocr/OcrDialog.vue'
 import OcrBar from '@/features/ocr/OcrBar.vue'
 import { useOcrStore } from '@/features/ocr/ocrStore'
+import { hasGaps, inCells } from '@/features/ocr/tables'
 import { toOcrPage } from '@/features/ocr/toOcrPage'
 import { readPage } from '@/features/ocr/readPage'
 import { doubtfulWords, withAnswers } from '@/features/ocr/doubtful'
@@ -325,5 +326,27 @@ describe('toOcrPage', () => {
 
   it('leaves out a line that was all noise', () => {
     expect(toOcrPage(result([word('~', 20)]), image, ['eng']).lines).toEqual([])
+  })
+})
+
+describe('a ruled table', () => {
+  const table = { xs: [0, 100, 200], ys: [0, 50, 100] }
+  const lineAt = (y: number, ...words: Array<[text: string, x: number, confidence?: number]>) => ({
+    words: words.map(([text, x, confidence = 95]) => ({ text, confidence, bbox: { x0: x, y0: y, x1: x + 20, y1: y + 10 } })),
+  })
+  const pageOf = (...lines: unknown[]) => ({ blocks: [{ paragraphs: [{ lines }] }] }) as never
+  const texts = (lines: ReturnType<typeof inCells>) => lines.map((l) => l.words.map((w) => w.text).join(' '))
+
+  it('is put row by row where it stands, with a missed cell filled in', () => {
+    // Down the columns, one line across two cells, and "7" overlooked.
+    const page = pageOf(lineAt(-40, ['before', 10]), lineAt(10, ['pens', 10]), lineAt(60, ['box', 10], ['9', 110]), lineAt(140, ['after', 10]))
+    expect(hasGaps(page, table)).toBe(true)
+    const again = [lineAt(10, ['pans', 10], ['7', 110])] as never
+    expect(texts(inCells(page, [{ table, lines: again }]))).toEqual(['before', 'pens', '7', 'box', '9', 'after'])
+  })
+
+  it('is not read twice when every cell has something in it', () => {
+    expect(hasGaps(pageOf(lineAt(10, ['a', 10], ['b', 110]), lineAt(60, ['c', 10], ['d', 110])), table)).toBe(false)
+    expect(hasGaps(pageOf(lineAt(10, ['a', 10], ['b', 110]), lineAt(60, ['c', 10], ['d', 110, 3])), table)).toBe(true)
   })
 })

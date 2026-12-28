@@ -1,6 +1,7 @@
 import * as mupdf from 'mupdf'
 import type { PdfDocument } from '../engine.js'
 import { PDF_UNITS_PER_INCH } from '../raster.js'
+import { withoutRules, type RuledTable } from './rules.js'
 import { findSkew } from './skew.js'
 
 /** What the engine reads best. */
@@ -21,6 +22,8 @@ export type OcrImage = {
   toPage: [number, number, number, number, number, number]
   /** The writing runs up and down this picture; turn it before reading. */
   sideways: boolean
+  /** The ruled tables on it. */
+  tables: RuledTable[]
 }
 
 /** Grey pixels without the padding MuPDF leaves at the end of each row. */
@@ -70,12 +73,12 @@ export function ocrImage(doc: PdfDocument, index: number, rotation = 0): OcrImag
       Matrix.translate(pixmap.getX(), pixmap.getY()), Matrix.invert(matrix),
     ) as OcrImage['toPage']
     const { grey, width, height } = greyOf(pixmap)
-    const clean = uneven ? evenLighting(grey, width, height) : grey
+    const { grey: clean, tables } = withoutRules(uneven ? evenLighting(grey, width, height) : grey, width, height)
     const header = new TextEncoder().encode(`P5\n${width} ${height}\n255\n`)
     const bytes = new Uint8Array(header.length + clean.length)
     bytes.set(header)
     bytes.set(clean, header.length)
-    return { bytes, width, height, scale, toPage, sideways }
+    return { bytes, width, height, scale, toPage, sideways, tables }
   } finally {
     pixmap?.destroy()
     page.destroy()

@@ -167,6 +167,29 @@ test('the /ocr-pdf page says so when a PDF has its text already', async ({ page 
   await expect(page.locator('[data-ocr-start]')).toBeDisabled()
 })
 
+test('what is in a ruled table is read, not taken for a drawing', async ({ page }) => {
+  await open(page, fileURLToPath(new URL('./fixtures/scan-table.pdf', import.meta.url)))
+  await page.locator('[data-ocr-offer]').click()
+  await page.locator('[data-ocr-start]').click()
+  await expect(page.locator('[data-ocr-result]')).toContainText('Text found', { timeout: 45_000 })
+  const download = page.waitForEvent('download')
+  await page.locator('[data-ocr-text]').first().click()
+  const text = readFileSync(await (await download).path(), 'utf8')
+  for (const cell of ['Description', 'Stapler, heavy duty', '4,050.00', 'Whiteboard markers', '32.75', '1,179.00']) {
+    expect(text).toContain(cell)
+  }
+
+  // Row by row, though the engine goes down the columns.
+  expect(text.replace(/\s+/g, ' ')).toContain('3 Stapler, heavy duty 6 675.00 4,050.00 4 Box files, black 40')
+
+  // One cell is edited, not the column it is in.
+  await page.locator('[data-ocr-done]').click()
+  await page.getByRole('button', { name: 'Edit text' }).first().click()
+  const box = (await page.getByRole('img', { name: 'Page 1' }).boundingBox())!
+  await page.mouse.click(box.x + (box.width * 459) / 595, box.y + (box.height * 230) / 842)
+  await expect(page.locator('[contenteditable="true"]')).toHaveText('4,050.00')
+})
+
 test.describe('offline', () => {
   test.use({ serviceWorkers: 'allow' })
   test('a scan is read with the network cut, once one has been read before', async ({ page, context }, testInfo) => {

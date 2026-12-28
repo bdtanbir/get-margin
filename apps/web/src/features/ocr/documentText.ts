@@ -12,7 +12,7 @@ export async function downloadDocumentText(): Promise<void> {
     const page = edits.doc.pages[id]
     if (!page) continue
     const { lines } = await getPdfClient().quadIndex(page.sourceId, page.sourceIndex)
-    pages.push(lines.map((l) => l.text.trimEnd()).join('\n'))
+    pages.push(lines.map((l) => l.text.trimEnd()).filter((t) => t !== '').join('\n'))
   }
   const base = doc.fileName.replace(/\.pdf$/i, '') || 'document'
   // The mark at the front is what makes Notepad and Excel read Bangla.

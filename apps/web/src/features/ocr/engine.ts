@@ -1,7 +1,9 @@
 import type { OcrImage, OcrPage } from '@margin/pdf-core'
+import type { PSM } from 'tesseract.js'
 import { OCR_ENGINE_VERSION, type OcrLanguage } from './languages'
 import { familyToWrite, loadFont, measureText } from '@/lib/fonts'
 import { familyForLine } from '@/lib/fontMatch'
+import { hasGaps, linesOf, type TableReading } from './tables'
 import { certainty, toOcrPage } from './toOcrPage'
 
 /** Most pages take a second or two. This is a page that will never finish. */
@@ -26,7 +28,7 @@ export type OcrEngine = {
  * languages from a public CDN.
  */
 export async function startOcrEngine(languages: OcrLanguage[], signal: AbortSignal): Promise<OcrEngine> {
-  const { createWorker } = await import('tesseract.js')
+  const { createWorker, PSM: Mode } = await import('tesseract.js')
   signal.throwIfAborted()
   const base = new URL(`/ocr/${OCR_ENGINE_VERSION}`, location.origin).href
   let onProgress: (part: number) => void = () => {}
@@ -74,6 +76,12 @@ export async function startOcrEngine(languages: OcrLanguage[], signal: AbortSign
   await Promise.all([FACE, ...(languages.includes('ben') ? [familyToWrite('ক', FACE)] : [])]
     .map((family) => loadFont(family).catch(() => {})))
   const worker = await within(starting, START_TIMEOUT_MS, 'The text recognizer took too long to load.')
+  const layout = (mode: PSM): Promise<unknown> => within(
+    worker.setParameters({ tessedit_pageseg_mode: mode }), START_TIMEOUT_MS, 'The text recognizer did not start.',
+  )
+  // Left alone, the library takes a page for one block of text: it reads
+  // straight across two columns, and makes nonsense of a table.
+  await layout(Mode.AUTO)
   return {
     async read(image, progress) {
       onProgress = progress
@@ -81,8 +89,22 @@ export async function startOcrEngine(languages: OcrLanguage[], signal: AbortSign
       const { data } = await within(
         worker.recognize(picture, {}, { text: false, blocks: true }), PAGE_TIMEOUT_MS, 'This page took too long to read.',
       )
+      const tables: TableReading[] = []
+      for (const table of image.tables) {
+        const reading: TableReading = { table, lines: [] }
+        tables.push(reading)
+        if (!hasGaps(data, table)) continue
+        const { xs, ys } = table
+        const rectangle = { left: xs[0]!, top: ys[0]!, width: xs.at(-1)! - xs[0]!, height: ys.at(-1)! - ys[0]! }
+        await layout(Mode.SINGLE_BLOCK)
+        const again = await within(
+          worker.recognize(picture, { rectangle }, { text: false, blocks: true }), PAGE_TIMEOUT_MS, 'This page took too long to read.',
+        )
+        await layout(Mode.AUTO)
+        reading.lines = linesOf(again.data)
+      }
       return {
-        page: toOcrPage(data, image, languages, (text) => measureText(text, familyToWrite(text, FACE), 100) / 100),
+        page: toOcrPage(data, image, languages, (text) => measureText(text, familyToWrite(text, FACE), 100) / 100, tables),
         certainty: certainty(data),
       }
     },
