@@ -77,7 +77,7 @@ const message = computed(() => {
   if (s.error) return s.error
   if (s.read === 0) return s.stopped ? 'Stopped. No pages were read.' : failed.trim()
   if (s.words === 0) return `No text was found on ${pages(s.read)}.${failed}`
-  return `${s.stopped ? 'Stopped. ' : ''}Text found on ${pages(s.read)}. You can now search, select and copy it.${failed}`
+  return `${s.stopped ? 'Stopped. ' : ''}Text found on ${pages(s.read)}. You can now search, copy and edit it.${failed}`
     + (doubtful.value > 0 ? ` ${doubtful.value} ${doubtful.value === 1 ? 'word' : 'words'} may be wrong.` : '')
 })
 
@@ -101,7 +101,7 @@ async function text(): Promise<void> {
     <ScanText :size="18" :stroke-width="1.5" class="mt-0.5 shrink-0 text-accent" />
     <div class="flex min-w-0 flex-1 flex-col gap-2 text-[13px] text-text">
       <template v-if="state === 'offer'">
-        <p>This looks like a scan. Recognize its text to search, select and copy it.</p>
+        <p>This looks like a scan. Recognize its text to search, copy and edit it.</p>
         <div class="flex gap-2">
           <Button size="sm" variant="primary" data-ocr-offer @click="open">Recognize text</Button>
           <Button size="sm" variant="ghost" data-ocr-dismiss @click="offer = false">Not now</Button>

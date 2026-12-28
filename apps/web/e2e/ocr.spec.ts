@@ -9,6 +9,11 @@ const ORDINARY = fileURLToPath(
   new URL('../../../packages/pdf-core/test/fixtures/simple-text.pdf', import.meta.url),
 )
 
+/** Enough text on the page to say it is there, which ORDINARY has not. */
+const WORDY = fileURLToPath(
+  new URL('../../../packages/pdf-core/test/fixtures/mixed-fonts.pdf', import.meta.url),
+)
+
 // Requests a service worker makes are not all visible to the test, and the
 // point of the first test is to see every one.
 test.use({ serviceWorkers: 'block' })
@@ -121,4 +126,69 @@ test('an ordinary document is not offered OCR', async ({ page }) => {
   await open(page, ORDINARY)
   await page.waitForTimeout(1000)
   await expect(page.locator('[data-ocr-bar]')).toHaveCount(0)
+})
+
+test('the /ocr-pdf page asks what to read as soon as a scan is open', async ({ page }) => {
+  await page.goto('/ocr-pdf')
+  await expect(page.locator('h1')).toHaveText('OCR PDF online, free')
+  await page.setInputFiles('input[type=file]', SCAN)
+  await expect(page.locator('[data-ocr-dialog]')).toBeVisible()
+  await expect(page.locator('[data-ocr-note]')).toContainText('2 pages will be read')
+  await page.locator('[data-ocr-start]').click()
+  await expect(page.locator('[data-ocr-result]')).toContainText('Text found on 2 pages', { timeout: 45_000 })
+})
+
+test('the /ocr-pdf page asks about earlier work first, and does not read over it', async ({ page }) => {
+  const open = async (): Promise<void> => {
+    await page.goto('/ocr-pdf')
+    await page.setInputFiles('input[type=file]', SCAN)
+  }
+  await open()
+  await page.locator('[data-ocr-start]').click()
+  await expect(page.locator('[data-ocr-result]')).toContainText('Text found', { timeout: 45_000 })
+  await expect(page.locator('[data-autosave-state="saved"]')).toBeAttached()
+
+  await open()
+  await expect(page.locator('[data-restore-dismiss]')).toBeVisible()
+  await expect(page.locator('[data-ocr-dialog]')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Restore them' }).click()
+  await expect(page.getByRole('button', { name: 'Edit line 1', exact: true }).first()).toBeVisible()
+  await expect(page.locator('[data-ocr-dialog]')).toHaveCount(0)
+
+  await open()
+  await page.locator('[data-restore-dismiss]').click()
+  await expect(page.locator('[data-ocr-dialog]')).toBeVisible()
+})
+
+test('the /ocr-pdf page says so when a PDF has its text already', async ({ page }) => {
+  await page.goto('/ocr-pdf')
+  await page.setInputFiles('input[type=file]', WORDY)
+  await expect(page.locator('[data-ocr-note]')).toContainText('can already be searched and copied')
+  await expect(page.locator('[data-ocr-start]')).toBeDisabled()
+})
+
+test.describe('offline', () => {
+  test.use({ serviceWorkers: 'allow' })
+  test('a scan is read with the network cut, once one has been read before', async ({ page, context }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'service workers are only drivable in Playwright Chromium')
+    test.setTimeout(90_000)
+    const read = async (again = false): Promise<void> => {
+      await page.setInputFiles('input[type=file]', SCAN)
+      if (again) await page.locator('[data-restore-discard]').click()
+      await page.locator('[data-ocr-start]').click()
+      await expect(page.locator('[data-ocr-result]')).toContainText('Text found on 2 pages', { timeout: 45_000 })
+    }
+    await page.goto('/ocr-pdf')
+    await page.waitForFunction(async () => {
+      await navigator.serviceWorker.ready
+      return navigator.serviceWorker.controller !== null
+    })
+    await page.reload()
+    await read()
+    await expect(page.locator('[data-autosave-state="saved"]')).toBeAttached()
+    await context.setOffline(true)
+    await page.reload()
+    await read(true)
+    await context.setOffline(false)
+  })
 })

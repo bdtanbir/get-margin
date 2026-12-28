@@ -87,11 +87,13 @@ describe('PrivacyPage', () => {
   // Telling someone what you keep without offering to delete it is half an
   // answer.
   it('clears every store on request', async () => {
+    localStorage.setItem('margin.ocr.languages', 'ben')
     const w = page()
     await w.get('[data-privacy-clear]').trigger('click')
     await flushPromises()
     expect(clearEdits).toHaveBeenCalledTimes(1)
     expect(clearSignatures).toHaveBeenCalledTimes(1)
+    expect(localStorage.getItem('margin.ocr.languages')).toBeNull()
     expect(w.find('[data-privacy-cleared]').exists()).toBe(true)
   })
 
@@ -155,6 +157,11 @@ describe('the privacy page covers everything actually stored', () => {
     flattenForms: { mustAppear: null, because: 'an export preference, not user data' },
   }
 
+  /** Keys an edit document only has once something is put there. */
+  const OPTIONAL_KEYS: typeof DOC_KEYS = {
+    ocr: { mustAppear: /Text read from scanned pages/i, because: 'it is the wording of the document' },
+  }
+
   const text = () => mount(PrivacyPage).text()
 
   it('accounts for every key of the autosave record', () => {
@@ -168,7 +175,7 @@ describe('the privacy page covers everything actually stored', () => {
 
   it('says something about every key that holds user data', () => {
     const body = text()
-    for (const [key, rule] of Object.entries({ ...RECORD_KEYS, ...DOC_KEYS })) {
+    for (const [key, rule] of Object.entries({ ...RECORD_KEYS, ...DOC_KEYS, ...OPTIONAL_KEYS })) {
       if (!rule.mustAppear) continue
       expect(body, `${key}: ${rule.because}`).toMatch(rule.mustAppear)
     }

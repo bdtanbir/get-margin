@@ -23,7 +23,7 @@ export const SITE_NAME = 'PDF Tools by Tanbir'
 
 /** What the app does once a file is open, when it arrived on a tool page. */
 export type LandingAction =
-  | { kind: 'dialog'; id: 'compress' | 'images' | 'protect' | 'stamp' }
+  | { kind: 'dialog'; id: 'compress' | 'images' | 'protect' | 'stamp' | 'ocr' }
   | { kind: 'tool'; id: 'signature' | 'redact' | 'crop' | 'highlight' | 'patch' | 'field' }
 
 export type Faq = { q: string; a: string }
@@ -101,9 +101,9 @@ export const TOOL_PAGES: ToolPage[] = [
       freeFaq('edit a PDF'),
       { q: 'Can I change text that is already in the PDF?', a: 'Yes. The Edit text tool rewrites a line in place and keeps its original font where the file allows it. To add a new line that was never there, use the Text tool instead.' },
       PRIVACY_FAQ,
-      { q: 'Does it work on scanned PDFs?', a: 'Yes, for English, Bangla and other Latin-script text. Choose Recognize text first: it reads the words in the picture on your own device. You can then search, copy and rewrite them, as long as the lines are level.' },
+      { q: 'Does it work on scanned PDFs?', a: 'Yes, for scans in English or Bangla. Choose Recognize text first: it reads the words in the picture on your own device. You can then search and copy them, and rewrite any line that is level.' },
     ],
-    related: ['sign-pdf', 'annotate-pdf', 'redact-pdf', 'fill-pdf-form', 'compress-pdf'],
+    related: ['ocr-pdf', 'sign-pdf', 'annotate-pdf', 'redact-pdf', 'fill-pdf-form'],
     priority: 0.9,
     landing: { kind: 'tool', id: 'patch' },
   },
@@ -188,6 +188,34 @@ export const TOOL_PAGES: ToolPage[] = [
     related: ['merge-pdf', 'split-pdf', 'pdf-to-jpg', 'protect-pdf', 'edit-pdf'],
     priority: 0.9,
     landing: { kind: 'dialog', id: 'compress' },
+  },
+  {
+    slug: 'ocr-pdf',
+    name: 'OCR PDF',
+    task: 'OCR a PDF',
+    h1: 'OCR PDF online, free',
+    tagline: 'Turn a scanned PDF into text you can search, copy and edit.',
+    title: 'OCR PDF Online Free – Make a Scanned PDF Searchable | PDF Tools',
+    description: 'OCR scanned PDFs online for free, in English and Bangla. Search, copy and edit the text, or save a searchable PDF. No signup, no watermark, no file upload.',
+    blurb: 'Read the text in a scan so you can search, copy and edit it.',
+    intro: 'A scanned PDF is a set of pictures, so you cannot search it or copy from it. OCR reads the words in those pictures and turns them into real text.',
+    about: 'The page looks the same afterwards, with the text placed invisibly over the scan. English, Bangla and pages that mix the two are supported, and tilted or sideways pages are straightened for reading. You can then find a word, copy a paragraph, rewrite a level line, redact a name, or save everything as a plain text file.',
+    tip: 'Tip: recognition is never perfect. Words it was unsure of are offered to you one by one beside the picture, but it can also be wrong without knowing, so check names, dates and amounts yourself.',
+    steps: [
+      'Choose a scanned PDF from your device.',
+      'Pick the language in the scan and the pages to read, then click Recognize.',
+      'Search, copy or edit the text, and check any doubtful words.',
+      'Click Download to save a searchable PDF.',
+    ],
+    faq: [
+      freeFaq('OCR a PDF'),
+      { q: 'Is my scan uploaded to be read?', a: 'No. The text recognizer runs on your own device. The first time you use it, your browser downloads the recognizer itself, about 6 MB for English and Bangla. Your PDF is not sent anywhere.' },
+      { q: 'How accurate is it?', a: 'It depends on the scan. Clean, sharp print reads best; faint, blurred or low-resolution pages contain more mistakes. It is made for printed text, not handwriting.' },
+      { q: 'Can I edit the text in a scanned PDF?', a: 'Yes, on lines that are level. The new words are drawn over the old ones in the picture, which stay in the file underneath. To remove something private, use Redact instead: it erases that part of the scan.' },
+    ],
+    related: ['edit-pdf', 'redact-pdf', 'rotate-pdf', 'pdf-to-jpg', 'compress-pdf'],
+    priority: 0.8,
+    landing: { kind: 'dialog', id: 'ocr' },
   },
   {
     slug: 'pdf-to-jpg',
@@ -406,7 +434,7 @@ export const TOOL_PAGES: ToolPage[] = [
       PRIVACY_FAQ,
       { q: 'What is the difference between redact and whiteout?', a: 'Whiteout only covers content with a block, and the text underneath stays in the file. Redact removes the text itself.' },
     ],
-    related: ['edit-pdf', 'protect-pdf', 'annotate-pdf', 'sign-pdf', 'compress-pdf'],
+    related: ['edit-pdf', 'protect-pdf', 'ocr-pdf', 'annotate-pdf', 'sign-pdf'],
     priority: 0.7,
     landing: { kind: 'tool', id: 'redact' },
   },

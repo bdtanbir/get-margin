@@ -230,6 +230,8 @@ glyph per character and Bangla needs joined letters (ক্ষ) and reordered vo
 
 ### Phase 5: launch
 
+**Built, waiting for review.** Results: `docs/findings/33-ocr-phase-5.md`. The real phone is still to do.
+
 - An `/ocr-pdf` page, sitemap entry, README and help text
 - Update the "Does it work on scanned PDFs?" answer
 - Full check on desktop and a real phone, including offline

@@ -1,5 +1,7 @@
 import { watch } from 'vue'
+import { useAutosaveStore } from '@/stores/autosave'
 import { useDocumentStore } from '@/stores/document'
+import { useEditsStore } from '@/stores/edits'
 import { useDialogsStore } from '@/stores/dialogs'
 import { useToolsStore } from '@/stores/tools'
 import { toolPageForPath } from './pages'
@@ -17,18 +19,24 @@ import { toolPageForPath } from './pages'
  *    arrived on /compress-pdf gets the compress panel, /sign-pdf the
  *    signature tool, and so on. Only once, so closing that panel and
  *    opening another file does not keep pushing it back at them.
+ *
+ *    Reading a scan waits for the restore question. It changes the document,
+ *    and the save that follows would replace the earlier work before anybody
+ *    had said whether they wanted it.
  */
 export function useLandingPage(): void {
   const doc = useDocumentStore()
   const dialogs = useDialogsStore()
   const tools = useToolsStore()
+  const autosave = useAutosaveStore()
+  const edits = useEditsStore()
   let action = toolPageForPath(location.pathname)?.landing
 
   watch(
     () => doc.isReady,
     (ready) => {
       document.documentElement.toggleAttribute('data-doc-open', ready)
-      if (!ready || !action) return
+      if (!ready || !action || (action.kind === 'dialog' && action.id === 'ocr')) return
       const a = action
       action = undefined
       if (a.kind === 'dialog') dialogs.show(a.id)
@@ -36,4 +44,12 @@ export function useLandingPage(): void {
     },
     { immediate: true, flush: 'sync' },
   )
+
+  // NOT sync: the document is ready a moment before the look for earlier
+  // work begins, and this must see both.
+  watch(() => doc.isReady && !autosave.unsettled, (free) => {
+    if (!free || !action) return
+    action = undefined
+    if (Object.keys(edits.doc.ocr ?? {}).length === 0) dialogs.show('ocr')
+  })
 }

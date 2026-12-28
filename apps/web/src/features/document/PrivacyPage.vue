@@ -44,6 +44,7 @@ async function clearAll(): Promise<void> {
   await Promise.all([clearEdits(), clearSignatures()])
   try {
     localStorage.removeItem('get-margin-theme')
+    localStorage.removeItem('margin.ocr.languages')
   } catch {
     // Private mode; nothing was stored to begin with.
   }
@@ -129,6 +130,11 @@ const mb = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`
             than leaving it inside "your edits". Clearing below removes them.
           </li>
           <li>
+            <strong>Text read from scanned pages</strong>, if you use Recognize text.
+            It is saved with your edits so the pages need not be read again, and it is
+            the wording of the document itself. Clearing below removes it.
+          </li>
+          <li>
             <strong>The name of each file you open</strong> — the name only, so the
             restore prompt can tell you which document it found edits for. Not its
             contents.
@@ -137,14 +143,15 @@ const mb = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`
             <strong>Saved signatures</strong>, and only if you tick the box that says so.
             Unticked by default.
           </li>
-          <li><strong>Your light or dark theme preference.</strong></li>
+          <li><strong>Your light or dark theme preference,</strong> and the languages you last chose for a scan.</li>
         </ul>
       </section>
 
       <section class="flex flex-col gap-2">
         <h3 class="text-[14px] font-medium">What is not stored</h3>
         <p class="text-[13px] text-text-muted">
-          The PDF files themselves — their pages, their text, and their images. Files up
+          The PDF files themselves — their pages and their images, and their text except
+          what you had read from a scan. Files up
           to {{ mb(MAX_BYTES) }} and {{ MAX_PAGES }} pages are held in memory while open
           and discarded when you close the tab. There are no accounts and no identifiers
           of any kind.

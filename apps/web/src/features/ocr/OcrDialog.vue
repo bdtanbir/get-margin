@@ -107,9 +107,12 @@ const note = computed(() => {
   const text = chosen.value.filter((r) => r.hasText).length
   const edited = chosen.value.filter((r) => !r.hasText && r.edited).length
   const again = chosen.value.filter((r) => !r.hasText && !r.edited && r.read).length
+  // Nothing to do, and that is good news: say so to whoever came for OCR.
+  const ready = scope.value === 'scanned' && targets.value.length === 0 && rows.value.some((r) => r.hasText)
   return [
     targets.value.length > 0 ? `${pages(targets.value.length)} will be read.`
       : scope.value === 'scanned' ? 'No scanned pages were found.' : 'There is nothing to read here.',
+    ready ? 'The text in this PDF can already be searched and copied.' : '',
     again > 0 ? `${pages(again)} will be read again, replacing the text found before.` : '',
     text > 0 ? `${pages(text)} skipped: the text is already there.` : '',
     edited > 0 ? `${pages(edited)} skipped: you have edited the text there.` : '',
@@ -145,7 +148,7 @@ async function text(): Promise<void> {
       <div class="flex flex-col gap-1">
         <h2 class="text-[17px] font-medium">Recognize text</h2>
         <p class="text-[13px] text-text-muted">
-          Reads the words in a scanned page so you can search, select and copy them. The page looks the same.
+          Reads the words in a scanned page so you can search, copy, edit and redact them. The page looks the same.
         </p>
       </div>
 

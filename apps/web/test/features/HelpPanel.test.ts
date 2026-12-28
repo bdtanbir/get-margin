@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
-import { defineComponent } from 'vue'
+import { defineComponent, nextTick } from 'vue'
+import { useDialogsStore } from '@/stores/dialogs'
+import { useDocumentStore } from '@/stores/document'
 import HelpPanel from '@/features/help/HelpPanel.vue'
 import { SHORTCUTS, combosFor, shortcut, shortcutsByGroup } from '@/features/help/shortcuts'
 import { useEditShortcuts } from '@/features/tools/useEditShortcuts'
@@ -43,6 +45,16 @@ describe('HelpPanel', () => {
 
   it('says files stay on the device', () => {
     expect(mount(HelpPanel).get('[data-help-privacy]').text()).toMatch(/never leave this device/i)
+  })
+
+  it('explains scans, and offers to read one only when a document is open', async () => {
+    const w = mount(HelpPanel)
+    expect(w.get('[data-help-ocr]').text()).toMatch(/stays in the file.*Redact/s)
+    expect(w.find('[data-help-open-ocr]').exists()).toBe(false)
+    useDocumentStore().status = 'ready'
+    await nextTick()
+    await w.get('[data-help-open-ocr]').trigger('click')
+    expect(useDialogsStore().isOpen('ocr')).toBe(true)
   })
 
   it('closes, and traps focus like every other panel', async () => {

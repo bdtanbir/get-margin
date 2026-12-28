@@ -22,6 +22,12 @@ working offline.
 - Add new text boxes, images and links
 - Whiteout to cover content
 
+### Read scanned PDFs (OCR)
+- Recognize the text in scanned pages, in English and Bangla
+- Search, select, copy, edit and redact that text
+- Download a searchable PDF, or the text as a `.txt` file
+- Handles tilted and sideways pages, and lets you check doubtful words
+
 ### Annotate and mark up PDFs
 - Highlight, underline and strikeout text
 - Freehand drawing (ink), lines, arrows, rectangles and ellipses
@@ -73,6 +79,8 @@ will be deleted. Nothing is uploaded until you agree.
 
 - **Frontend:** Vue 3, Vite, Tailwind CSS, TypeScript
 - **PDF engine:** MuPDF.js (WebAssembly) in a Web Worker
+- **OCR:** Tesseract.js, self-hosted and run in the browser
+- **Bangla text:** HarfBuzz, for joined letters in exported files
 - **Offline / install:** `vite-plugin-pwa` service worker and web app manifest
 - **Testing:** Vitest (including golden-file PDF rendering tests) and Playwright
 - **Monorepo:** pnpm workspaces (`apps/web`, `packages/pdf-core`, and more)
@@ -91,9 +99,14 @@ server, and only after you agree on a consent screen.
 Yes. Click a line or paragraph to edit it in place. The app matches the
 original font where it can.
 
+**Can I edit or search a scanned PDF?**
+Yes. Choose "Recognize text" and the scan is read on your own device, with
+nothing uploaded. It can make mistakes, so check names, dates and amounts.
+
 **Does it work offline?**
 Yes. Install it as an app, and after the first visit it opens and edits PDFs
-without an internet connection.
+without an internet connection. Recognizing text needs a connection the first
+time, to download the recognizer.
 
 **Does it work on mobile?**
 Yes. The layout adapts down to phone screens.
@@ -167,8 +180,9 @@ screen and opened in its own window with no browser chrome.
 
 **Offline.** The service worker precaches the shell — HTML, JS and CSS, about
 820 KB. It deliberately does *not* precache MuPDF's 10 MB WASM binary or the
-12 MB of bundled fonts; those are cached at runtime, on first use, one face
-at a time. The
+15 MB of bundled fonts; those are cached at runtime, on first use, one face
+at a time. The OCR engine and its language files are cached the same way, the
+first time text is recognized. The
 practical consequence is that the app works offline **from the second visit
 onwards**: on a first visit the WASM request is already in flight before the
 service worker has activated, so it does not pass through the cache.

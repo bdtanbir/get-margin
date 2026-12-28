@@ -7,6 +7,7 @@ import { shortcutsByGroup } from './shortcuts'
 import { MAX_BYTES, MAX_PAGES } from '@/lib/limits'
 import { conversionAvailable } from '@/features/convert/useJob'
 import { useDialogsStore } from '@/stores/dialogs'
+import { useDocumentStore } from '@/stores/document'
 import MadeBy from '@/ui/MadeBy.vue'
 
 /**
@@ -23,6 +24,7 @@ const surface = ref<HTMLElement | null>(null)
 useFocusTrap(surface, { onEscape: () => emit('close') })
 
 const dialogs = useDialogsStore()
+const doc = useDocumentStore()
 const groups = shortcutsByGroup()
 const canConvert = conversionAvailable()
 const mb = (bytes: number): string => `${Math.round(bytes / 1048576)} MB`
@@ -114,6 +116,27 @@ const mb = (bytes: number): string => `${Math.round(bytes / 1048576)} MB`
           class="self-start text-[13px] text-accent underline underline-offset-2 hover:text-accent-hover"
           @click="dialogs.show('tools-guide')"
         >Open the tool guide</button>
+      </section>
+
+      <section data-help-ocr class="flex flex-col gap-2">
+        <h3 class="text-[14px] font-medium">Scanned pages</h3>
+        <p class="text-[13px] text-text-muted">
+          A scan is a picture, so its words cannot be searched, copied or
+          edited until they have been read. Recognize text does that on this
+          device, for printed English and Bangla. It can make mistakes, so
+          check names, dates and amounts.
+        </p>
+        <p class="text-[13px] text-text-muted">
+          Editing a scanned line covers the old words; the picture under them
+          stays in the file. To remove something private, use Redact.
+        </p>
+        <button
+          v-if="doc.isReady"
+          type="button"
+          data-help-open-ocr
+          class="self-start text-[13px] text-accent underline underline-offset-2 hover:text-accent-hover"
+          @click="dialogs.show('ocr')"
+        >Recognize text</button>
       </section>
 
       <section class="flex flex-col gap-2">

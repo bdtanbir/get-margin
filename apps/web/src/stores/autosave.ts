@@ -38,6 +38,7 @@ export const useAutosaveStore = defineStore('autosave', () => {
    * so shallow reactivity is all it needs.
    */
   const offered = shallowRef<SavedEdit | undefined>(undefined)
+  const checking = ref(false)
 
   let timer: ReturnType<typeof setTimeout> | undefined
   /** When the oldest change not yet being written was made. */
@@ -149,7 +150,12 @@ export const useAutosaveStore = defineStore('autosave', () => {
   /** Look for stored edits for the document just opened. Does NOT apply them. */
   async function checkForSaved(): Promise<void> {
     const hash = primaryHash()
-    offered.value = hash ? await findEdit(hash) : undefined
+    checking.value = true
+    try {
+      offered.value = hash ? await findEdit(hash) : undefined
+    } finally {
+      checking.value = false
+    }
   }
 
   function dismiss(): void {
@@ -209,6 +215,8 @@ export const useAutosaveStore = defineStore('autosave', () => {
       return lastSavedAt.value ? 'saved' : ''
     }),
     offered: computed(() => offered.value),
+    /** Earlier work may still be waiting for a yes or no. */
+    unsettled: computed(() => checking.value || offered.value !== undefined),
     start,
     stop,
     flush,
