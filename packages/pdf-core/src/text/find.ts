@@ -62,6 +62,9 @@ export type Match = {
 const LIGATURES: Record<string, string> = {
   'ﬀ': 'ff', 'ﬁ': 'fi', 'ﬂ': 'fl', 'ﬃ': 'ffi', 'ﬄ': 'ffl',
   'ﬅ': 'st', 'ﬆ': 'st',
+  // Three Bangla letters that Unicode spells two ways, and keyboards and
+  // files disagree about which.
+  '\u09DC': '\u09A1\u09BC', '\u09DD': '\u09A2\u09BC', '\u09DF': '\u09AF\u09BC',
 }
 
 /**

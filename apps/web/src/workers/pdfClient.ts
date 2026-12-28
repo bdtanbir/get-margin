@@ -3,7 +3,7 @@ import type { PdfService, DocumentInfo, RenderResult } from './pdfService'
 import type {
   EditDocument, PageQuadIndex, PageImageIndex, SourceId, StrippedContent, SourceField, Protection,
   DocumentMetadata, CompressionPreset, CompressionResult, FindOptions, Match,
-  RasterFormat, RasterisedPage,
+  RasterFormat, RasterisedPage, OcrImage, OcrPage,
 } from '@margin/pdf-core'
 // Side-effect import: registers the `rgba` transfer handler on this end of
 // the boundary. Must also be imported by pdf.worker.ts — see that file's
@@ -152,6 +152,12 @@ export type PdfClient = {
     pageCount: number
     geometries: import('@margin/transform').PageGeometry[]
   }>
+  /** Add, replace or (null) remove recognised text. See PdfService.setOcrPages. */
+  setOcrPages(pages: Record<string, OcrPage | null>): Promise<void>
+  /** Whether a page has text or is a scan. See PdfService.scanInfo. */
+  scanInfo(sourceId: SourceId, page: number): Promise<{ hasText: boolean; scanned: boolean }>
+  /** A page as the picture OCR reads. See PdfService.ocrImage. */
+  ocrImage(sourceId: SourceId, page: number, rotation: number): Promise<OcrImage>
   /** Forget a source's bytes. Ignored for the primary document. */
   dropSource(id: SourceId): Promise<void>
   /** Total retained source bytes, for bounding a merge. */
@@ -379,6 +385,21 @@ export function createPdfClient(): PdfClient {
       // Transferred, like open(): the main thread must not read these bytes
       // again, and a copy of a 150MB file is exactly what merge cannot afford.
       return remote.addSource(Comlink.transfer(bytes, [bytes.buffer]))
+    },
+
+    async setOcrPages(pages) {
+      await ready
+      return remote.setOcrPages(pages)
+    },
+
+    async scanInfo(sourceId, page) {
+      await ready
+      return remote.scanInfo(sourceId, page)
+    },
+
+    async ocrImage(sourceId, page, rotation) {
+      await ready
+      return remote.ocrImage(sourceId, page, rotation)
     },
 
     async dropSource(id) {

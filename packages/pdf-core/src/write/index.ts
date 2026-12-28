@@ -3,7 +3,8 @@ import { withPage, SAVE_OPTIONS } from './session.js'
 import { assemble, isUntouched, type SourceBytes, type SourcePasswords } from './assemble.js'
 import { applyPageBoxes, applyTabOrder } from './objects/page.js'
 import { geometryFromPageObject } from '../geometry.js'
-import { EDIT_DOCUMENT_VERSION, type EditDocument, type EditObject, type ObjectKind, type TextPatchObject } from './types.js'
+import { createOcrWriter } from '../ocr/layer.js'
+import { EDIT_DOCUMENT_VERSION, ocrKey, type EditDocument, type EditObject, type ObjectKind, type TextPatchObject } from './types.js'
 import type { PageGeometry } from '@margin/transform'
 import { writeShape } from './objects/shape.js'
 import { writeWhiteout } from './objects/whiteout.js'
@@ -252,6 +253,12 @@ export function replay(
   // untouched file must not come back through the pass-through unchanged.
   const hasMetadata = editDoc.stripMetadata === true || editDoc.metadata !== undefined
 
+  const ocrFor = (pageId: string) => {
+    const page = editDoc.pages[pageId]
+    return page ? editDoc.ocr?.[ocrKey(page.sourceId, page.sourceIndex)] : undefined
+  }
+  const hasOcr = editDoc.pageOrder.some((id) => ocrFor(id) !== undefined)
+
   // See assemble(). Pages come back already in pageOrder, so from here on a
   // page is addressed by its POSITION, not its sourceIndex.
   const { raw, unchanged } = assemble(sources, editDoc, opts.passwords)
@@ -267,7 +274,7 @@ export function replay(
     // e2e/download.spec.ts asserts this byte-for-byte.
     if (
       unchanged && !hasObjects && !hasFills && !flatten && !hasTabOrder && !protection
-      && !unprotect && !hasMetadata && !anythingStripped(stripped)
+      && !unprotect && !hasMetadata && !hasOcr && !anythingStripped(stripped)
     ) {
       const original = sources.get(Object.keys(editDoc.sources)[0]!)
       // The user's own bytes -- unless a page draws "missing glyph" boxes,
@@ -279,6 +286,18 @@ export function replay(
     // or cropped by an earlier op is measured as it now is.
     const geometryOf = (index: number): PageGeometry =>
       withPage(raw, index, (page) => geometryFromPageObject(page.getObject()))
+
+    // Recognised text BEFORE page boxes: it is stored against the source
+    // page as the viewer opens it, so the page must still have its own
+    // rotation and crop when the layer is placed. And before objects,
+    // because edits address its lines.
+    if (hasOcr) {
+      const writeOcr = createOcrWriter(raw)
+      editDoc.pageOrder.forEach((pageId, index) => {
+        const layer = ocrFor(pageId)
+        if (layer) withPage(raw, index, (page) => writeOcr(page, layer))
+      })
+    }
 
     // Page boxes BEFORE objects: an object's rect is raw PDF user space and
     // a crop only changes the window, but the geometry the writers receive

@@ -178,6 +178,15 @@ function reduce(draft: EditDocument, op: Op): void {
       draft.stripMetadata = op.strip
       break
 
+    case 'setOcrPages': {
+      const ocr = (draft.ocr ??= {})
+      for (const [key, page] of Object.entries(op.pages)) {
+        if (page) ocr[key] = page
+        else delete ocr[key]
+      }
+      break
+    }
+
     case 'setTabOrder': {
       const page = draft.pages[op.pageId]
       if (!page) return

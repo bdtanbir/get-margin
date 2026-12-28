@@ -79,11 +79,21 @@ function toV4(doc: Record<string, unknown>): Record<string, unknown> {
 }
 
 /**
+ * v4 -> v5. OCR. The new member is optional and absent means "no
+ * recognised text", so only the number changes. It still needs one: an
+ * older build would ignore the text layer and then refuse every edit made
+ * on a recognised line.
+ */
+function toV5(doc: Record<string, unknown>): Record<string, unknown> {
+  return { ...doc, version: 5 }
+}
+
+/**
  * Lift a stored edit document to the schema this build understands.
  *
  * A pure function of its input; never mutates what it is given. Applied one
  * version at a time rather than as a set of special cases, so a v1 document
- * reaches v4 through the same v2 step a v2 document was written by -- there
+ * reaches v5 through the same v2 step a v2 document was written by -- there
  * is one path per version boundary, not one per pair of versions.
  */
 export function migrateEditDocument(input: unknown): EditDocument {
@@ -102,6 +112,7 @@ export function migrateEditDocument(input: unknown): EditDocument {
   if (doc.version === 1) doc = toV2(doc as unknown as V1)
   if (doc.version === 2) doc = toV3(doc)
   if (doc.version === 3) doc = toV4(doc)
+  if (doc.version === 4) doc = toV5(doc)
 
   return doc as unknown as EditDocument
 }

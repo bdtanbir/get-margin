@@ -106,7 +106,7 @@ describe('v2 -> v3 (forms)', () => {
 
   it('adds the form defaults', () => {
     const out = migrateEditDocument(v2())
-    expect(out.version).toBe(4)
+    expect(out.version).toBe(EDIT_DOCUMENT_VERSION)
     expect(out.fieldValues).toEqual({})
     expect(out.flattenForms).toBe(false)
   })
@@ -140,7 +140,7 @@ describe('v2 -> v3 (forms)', () => {
       objects: {},
       nextZ: 1,
     })
-    expect(out.version).toBe(4)
+    expect(out.version).toBe(EDIT_DOCUMENT_VERSION)
     expect(out.sources[LEGACY_SOURCE_ID]).toEqual({ hash: 'abc', name: '' })
     expect(out.pages.p0).toEqual({
       sourceId: LEGACY_SOURCE_ID, sourceIndex: 0, rotation: 0, cropBox: null,
@@ -150,7 +150,7 @@ describe('v2 -> v3 (forms)', () => {
   })
 
   it('still refuses a document from a newer build', () => {
-    expect(() => migrateEditDocument({ version: 5 })).toThrow(/newer version/)
+    expect(() => migrateEditDocument({ version: EDIT_DOCUMENT_VERSION + 1 })).toThrow(/newer version/)
   })
 })
 
@@ -175,7 +175,7 @@ describe('v3 -> v4 (numeric font weight)', () => {
   // `true` was the 700 file. The same file is addressed after, by number.
   it('turns bold into weight 700', () => {
     const out = migrateEditDocument(v3())
-    expect(out.version).toBe(4)
+    expect(out.version).toBe(EDIT_DOCUMENT_VERSION)
     expect(out.objects.heading).toEqual({
       id: 'heading', kind: 'text', pageId: 'p0', fontFamily: 'Inter', italic: false, weight: 700,
     })

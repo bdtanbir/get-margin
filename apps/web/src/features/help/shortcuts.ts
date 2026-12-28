@@ -21,6 +21,7 @@ export type ShortcutId =
   | 'delete'
   | 'nudge'
   | 'nudge-far'
+  | 'copy'
   | 'escape'
   | 'zoom-in'
   | 'zoom-out'
@@ -106,6 +107,15 @@ export const SHORTCUTS: readonly Shortcut[] = [
     label: 'Zoom out',
     group: 'Navigating',
     display: '⌘−',
+    combos: [],
+  },
+  {
+    id: 'copy',
+    label: 'Copy the selected text',
+    group: 'Selection',
+    display: '⌘C',
+    // Answered through the browser's own `copy` event, not useMagicKeys:
+    // that is what the Edit menu and right-click send as well.
     combos: [],
   },
   {

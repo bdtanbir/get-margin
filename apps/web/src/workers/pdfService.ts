@@ -4,11 +4,12 @@ import {
   listFields,
   readMetadata, recompressImages, repairMissingGlyphs,
   findInPage, missingGlyphsFor, renderWithoutLines,
+  imageCoverage, nativeCharCount, ocrImage, ocrKey,
   type EditDocument, type PageQuadIndex, type PageImageIndex, type SourceId,
   type StrippedContent,
   type SourceField, type Protection, type DocumentMetadata,
   type CompressionPreset, type CompressionResult, type FindOptions, type Match,
-  type RasterFormat, type RasterisedPage,
+  type RasterFormat, type RasterisedPage, type OcrImage, type OcrPage,
 } from '@margin/pdf-core'
 import type { PageGeometry } from '@margin/transform'
 
@@ -26,6 +27,9 @@ export type DocumentInfo = {
 
 export type RenderRequest = { id: number; page: number; scale: number; sourceId?: SourceId }
 export type RenderResult = { width: number; height: number; rgba: Uint8Array; page: number; scale: number }
+
+/** A page with fewer characters than this has no text worth the name. */
+const FEW_CHARS = 50
 
 /**
  * All PDF work for the app, with no knowledge of workers or Comlink.
@@ -74,6 +78,90 @@ export class PdfService {
   // page 0, and sharing one entry served the wrong file's text.
   #quadCache = new Map<string, PageQuadIndex>()
   #imageCache = new Map<string, PageImageIndex>()
+
+  /**
+   * Recognised text, by `ocrKey`. Every handle this class opens carries it,
+   * because edits name a line by its number and must be counting the same
+   * lines everywhere.
+   */
+  #ocr = new Map<string, OcrPage>()
+
+  /** Open a source the way the viewer shows it: unlocked, cleaned, with its recognised text. */
+  #openSource(id: SourceId): PdfDocument | undefined {
+    const bytes = this.#sources.get(id)
+    if (!bytes) return undefined
+    const doc = PdfDocument.open(bytes)
+    try {
+      const password = this.#passwords.get(id)
+      if (doc.needsPassword() && !(password && doc.authenticate(password))) {
+        doc.close()
+        return undefined
+      }
+      doc.blankMissingGlyphs()
+      for (let i = 0; this.#ocr.size > 0 && i < doc.pageCount; i++) {
+        const layer = this.#ocr.get(ocrKey(id, i))
+        if (layer) doc.addOcrLayer(i, layer)
+      }
+      return doc
+    } catch (e) {
+      doc.close()
+      throw e
+    }
+  }
+
+  /**
+   * Bring the open document's recognised text up to date. `null` removes a
+   * page's. A layer can be added to an open document but not taken off, so
+   * a removal or a replacement reopens the file.
+   */
+  setOcrPages(pages: Record<string, OcrPage | null>): void {
+    const reopen = new Set<SourceId>()
+    const added: Array<[SourceId, number, OcrPage]> = []
+    for (const [key, layer] of Object.entries(pages)) {
+      const cut = key.lastIndexOf(':')
+      const id = key.slice(0, cut)
+      if (this.#ocr.has(key)) reopen.add(id)
+      else if (layer) added.push([id, Number(key.slice(cut + 1)), layer])
+      if (layer) this.#ocr.set(key, layer)
+      else this.#ocr.delete(key)
+      this.#quadCache.delete(key)
+    }
+    for (const id of reopen) {
+      if (id === this.#primarySource) {
+        const fresh = this.#openSource(id)
+        if (!fresh) continue
+        this.#doc?.close()
+        this.#doc = fresh
+      } else if (id === this.#secondaryId) {
+        this.#secondary?.close()
+        this.#secondary = undefined
+        this.#secondaryId = undefined
+      }
+    }
+    for (const [id, page, layer] of added) {
+      if (reopen.has(id)) continue
+      const doc = id === this.#primarySource ? this.#doc : id === this.#secondaryId ? this.#secondary : undefined
+      doc?.addOcrLayer(page, layer)
+    }
+  }
+
+  /** Whether a page came with text, and whether it is a picture of a page. */
+  scanInfo(sourceId: SourceId, page: number): { hasText: boolean; scanned: boolean } {
+    const doc = this.#docFor(sourceId)
+    if (!doc) throw new Error('no document open')
+    const chars = nativeCharCount(this.quadIndex(sourceId, page), this.#ocr.get(ocrKey(sourceId, page)))
+    const { cropBox: [x0, y0, x1, y1], rotate } = doc.pageGeometry(page)
+    const [w, h] = rotate % 180 === 0 ? [x1 - x0, y1 - y0] : [y1 - y0, x1 - x0]
+    const hasText = chars >= FEW_CHARS
+    return { hasText, scanned: !hasText && imageCoverage(this.imageIndex(sourceId, page), w, h) > 0.5 }
+  }
+
+  /** A page as the picture OCR reads. `rotation` is the user's own turn. */
+  ocrImage(sourceId: SourceId, page: number, rotation: number): OcrImage {
+    const doc = this.#docFor(sourceId)
+    if (!doc) throw new Error('no document open')
+    return ocrImage(doc, page, rotation)
+  }
 
   #info(): DocumentInfo {
     const doc = this.#doc
@@ -221,12 +309,10 @@ export class PdfService {
     if (!sourceId || sourceId === this.#primarySource) return this.#doc
     if (this.#secondaryId === sourceId && this.#secondary) return this.#secondary
 
-    const bytes = this.#sources.get(sourceId)
-    if (!bytes) return this.#doc
+    if (!this.#sources.has(sourceId)) return this.#doc
 
     this.#secondary?.close()
-    this.#secondary = PdfDocument.open(bytes)
-    this.#secondary.blankMissingGlyphs()
+    this.#secondary = this.#openSource(sourceId)
     this.#secondaryId = sourceId
     return this.#secondary
   }
@@ -533,15 +619,12 @@ export class PdfService {
     scale: number,
   ): { width: number; height: number; rgba: Uint8Array; removed: number[] } | null {
     const id = sourceId ?? this.#primarySource
-    const bytes = id ? this.#sources.get(id) : undefined
-    if (!id || !bytes) return null
+    if (!id) return null
     let doc: PdfDocument | undefined
     try {
-      doc = PdfDocument.open(bytes)
-      const password = this.#passwords.get(id)
-      if (doc.needsPassword() && !(password && doc.authenticate(password))) return null
       // As the viewer draws it, so the patch's area matches the page around it.
-      doc.blankMissingGlyphs()
+      doc = this.#openSource(id)
+      if (!doc) return null
       return renderWithoutLines(doc._raw(), page, lines, area, scale)
     } catch {
       return null
@@ -563,5 +646,6 @@ export class PdfService {
     this.#passwords.clear()
     this.#quadCache.clear()
     this.#imageCache.clear()
+    this.#ocr.clear()
   }
 }

@@ -4,6 +4,9 @@ import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { fileURLToPath } from 'node:url'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
+import { OCR_ENGINE_VERSION, OCR_LANGUAGES } from './src/features/ocr/languages'
 import type { Plugin } from 'vite'
 import { TOOL_PAGES, toolPageForPath } from './src/seo/pages'
 import { renderHome, renderTool, renderSitemap } from './src/seo/render'
@@ -54,6 +57,47 @@ function seoPages(): Plugin {
 }
 
 /**
+ * The OCR engine and its language data, served from our own origin.
+ *
+ * The library's defaults fetch all of it from a public CDN, which would
+ * tell a third party whenever somebody reads a scan. Copied out of
+ * node_modules rather than committed, and outside `assets/`: nothing here
+ * is loaded until the user asks for text to be recognised.
+ */
+function ocrAssets(): Plugin {
+  const here = createRequire(import.meta.url)
+  const engine = dirname(here.resolve('tesseract.js/package.json'))
+  const core = dirname(createRequire(join(engine, 'package.json')).resolve('tesseract.js-core/package.json'))
+  const files = new Map<string, string>([['worker.min.js', join(engine, 'dist/worker.min.js')]])
+  for (const kind of ['', '-simd', '-relaxedsimd']) {
+    const name = `tesseract-core${kind}-lstm.wasm.js`
+    files.set(name, join(core, name))
+  }
+  for (const { code } of OCR_LANGUAGES) {
+    const root = dirname(here.resolve(`@tesseract.js-data/${code}/package.json`))
+    files.set(`${code}.traineddata.gz`, join(root, `4.0.0_best_int/${code}.traineddata.gz`))
+  }
+  const base = `ocr/${OCR_ENGINE_VERSION}/`
+  return {
+    name: 'margin:ocr-assets',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const path = (req.url ?? '').split('?')[0]!
+        const file = path.startsWith(`/${base}`) ? files.get(path.slice(base.length + 1)) : undefined
+        if (!file) return next()
+        res.setHeader('Content-Type', file.endsWith('.js') ? 'text/javascript' : 'application/gzip')
+        res.end(readFileSync(file))
+      })
+    },
+    generateBundle() {
+      for (const [name, file] of files) {
+        this.emitFile({ type: 'asset', fileName: base + name, source: readFileSync(file) })
+      }
+    },
+  }
+}
+
+/**
  * Brand colours for the manifest, as hex.
  *
  * The tokens in `src/app/styles/tokens.css` are authored in oklch, which
@@ -70,6 +114,7 @@ export default defineConfig({
     vue(),
     tailwindcss(),
     seoPages(),
+    ocrAssets(),
     VitePWA({
       /**
        * `prompt`, not `autoUpdate`: `autoUpdate` reloads the moment a new
@@ -145,6 +190,8 @@ export default defineConfig({
          * already paying that cost. `e2e/pwa.spec.ts` holds this line.
          */
         globPatterns: ['**/*.{js,css,html}'],
+        /** The OCR engine is megabytes of .js most visitors never use. */
+        globIgnores: ['ocr/**'],
         /**
          * Take control of the page that just registered us, instead of
          * waiting for the next navigation.
@@ -165,6 +212,17 @@ export default defineConfig({
          */
         navigateFallback: 'index.html',
         runtimeCaching: [
+          {
+            // The OCR engine and languages: the version is in the path.
+            // Its own cache, so it cannot push MuPDF out of the one below.
+            urlPattern: ({ url }) => url.pathname.startsWith('/ocr/'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'margin-ocr',
+              expiration: { maxEntries: 8 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
           {
             // MuPDF. Immutable and content-hashed, so once it is cached
             // there is never a reason to revalidate it over the network.

@@ -2,6 +2,8 @@ import * as mupdf from 'mupdf'
 import type { PageGeometry } from '@margin/transform'
 import { geometryFromPageObject, type RawObj } from './geometry.js'
 import { blankNotdefGlyphs } from './text/notdef.js'
+import { createOcrWriter, type OcrWriter } from './ocr/layer.js'
+import type { OcrPage } from './write/types.js'
 
 export class PdfOpenError extends Error {
   constructor(cause: unknown) {
@@ -109,6 +111,25 @@ export class PdfDocument {
     if (this.#notdefBlanked || this.needsPassword()) return
     this.#notdefBlanked = true
     blankNotdefGlyphs(this.#live())
+  }
+
+  #writeOcr: OcrWriter | undefined
+
+  /**
+   * Put recognised text on a page, invisibly. The same writer the export
+   * uses, so both read the same lines in the same order. For the document
+   * the app draws; it cannot be taken off again except by reopening.
+   */
+  addOcrLayer(index: number, layer: OcrPage): void {
+    const doc = this.#live()
+    this.pageGeometry(index) // validates the index
+    this.#writeOcr ??= createOcrWriter(doc)
+    const page = doc.loadPage(index)
+    try {
+      this.#writeOcr(page, layer)
+    } finally {
+      page.destroy()
+    }
   }
 
   /** Internal: hands the raw document to sibling modules in this package. */

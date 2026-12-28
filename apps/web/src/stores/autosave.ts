@@ -74,7 +74,8 @@ export const useAutosaveStore = defineStore('autosave', () => {
    * than just the history one.
    */
   function nothingToSave(): boolean {
-    return Object.keys(edits.doc.objects).length === 0 && edits.historySize === 0
+    return Object.keys(edits.doc.objects).length === 0 &&
+      Object.keys(edits.doc.ocr ?? {}).length === 0 && edits.historySize === 0
   }
 
   async function persist(): Promise<void> {
@@ -161,6 +162,8 @@ export const useAutosaveStore = defineStore('autosave', () => {
     if (!record) return
     const doc_ = migrateEditDocument(record.doc)
     edits.reset(doc_.sources, doc_.pageOrder, doc_.pages)
+    // Before the objects: an edit on a recognised line needs its line.
+    if (doc_.ocr) edits.applyOp({ type: 'setOcrPages', pages: doc_.ocr }, 'Restore')
     for (const object of Object.values(doc_.objects)) {
       edits.applyOp({ type: 'addObject', object }, 'Restore')
     }

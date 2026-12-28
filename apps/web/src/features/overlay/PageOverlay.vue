@@ -2,6 +2,7 @@
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { svgViewBox, svgRootTransform } from '@margin/transform'
 import type { PageState } from '@/stores/document'
+import { ocrKey } from '@margin/pdf-core'
 import type { EditObject, TextPatchObject as TextPatch } from '@margin/pdf-core'
 import { isMoved, patchLineIndexes } from '@/features/patch/linePatch'
 import { useEditsStore } from '@/stores/edits'
@@ -153,15 +154,18 @@ const selecting = computed(() =>
  */
 const quadIndex = ref<Awaited<ReturnType<ReturnType<typeof getPdfClient>['quadIndex']>> | undefined>(undefined)
 let requested = false
+let fetchToken = 0
 
 async function ensureIndex(): Promise<void> {
   if (requested || !selecting.value) return
   requested = true
+  const mine = ++fetchToken
   try {
     // BOTH halves of the identity: which file, and which page of it.
     // Passing only `sourceIndex` meant page two of a merge asked for "page
     // 0" and was handed page one of the first file.
-    quadIndex.value = await getPdfClient().quadIndex(props.page.sourceId, props.page.sourceIndex)
+    const index = await getPdfClient().quadIndex(props.page.sourceId, props.page.sourceIndex)
+    if (mine === fetchToken) quadIndex.value = index
   } catch {
     // Text extraction failing is not a reason to break the overlay: the
     // page still renders and every drawing tool still works.
@@ -170,6 +174,17 @@ async function ensureIndex(): Promise<void> {
 }
 
 watch(selecting, (on) => { if (on) void ensureIndex() }, { immediate: true })
+
+/** Text recognised on this page, or taken off it by undo: the index is out of date. */
+watch(
+  () => edits.doc.ocr?.[ocrKey(props.page.sourceId, props.page.sourceIndex)],
+  () => {
+    fetchToken++
+    requested = false
+    quadIndex.value = undefined
+    void ensureIndex()
+  },
+)
 
 /**
  * The image index, fetched on the same terms as the quad index and for the

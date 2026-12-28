@@ -19,7 +19,10 @@ export type {
 export {
   patchRuns, spansMatch, truncateRuns, runsAdvance, layoutRuns, blockLayout, type PatchRun,
 } from './write/patchRuns.js'
-export { EDIT_DOCUMENT_VERSION, emptyEditDocument, OBJECT_KINDS } from './write/types.js'
+export { EDIT_DOCUMENT_VERSION, emptyEditDocument, OBJECT_KINDS, ocrKey } from './write/types.js'
+export type { OcrPage, OcrLine, OcrWord } from './write/types.js'
+export { ocrImage, evenLighting, type OcrImage } from './ocr/image.js'
+export { nativeCharCount, imageCoverage } from './ocr/detect.js'
 export { listFields, fieldKey, hasAcroForm } from './write/fields.js'
 export { resolveTokens, batesNumber } from './write/objects/stamp.js'
 export {

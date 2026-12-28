@@ -171,6 +171,9 @@ another Bangla engine separately. Results go in `docs/findings/28-ocr-preflight.
 
 ### Phase 1: searchable scans
 
+**Built, waiting for review.** Results: `docs/findings/29-ocr-phase-1.md`. Copying text was missing
+from the whole app and was added here. Pages slanted by 2 degrees or more in Preview move to Phase 3.
+
 - `packages/pdf-core/src/ocr/`: types, `applyOcrLayer`, glyphless font, scanned-page detection
 - `EditDocument` v5: migration, `setOcrPages`, undo
 - `apps/web/src/workers/ocr.worker.ts` and `ocrClient.ts`: start, progress, stop, clean-up

@@ -425,3 +425,38 @@ describe('PdfService.regionCrop', () => {
     expect(() => new PdfService().regionCrop(plain(), 'p0', RECT, 1)).toThrow('no document open')
   })
 })
+
+describe('PdfService recognised text', () => {
+  const layer = {
+    languages: ['ben'],
+    lines: [{
+      words: [{ text: 'আয়', box: [40, 40, 80, 54] as [number, number, number, number], confidence: 90 }],
+      baseline: { x: 40, y: 52 }, dir: { x: 1, y: 0 }, size: 14,
+    }],
+  }
+  it('is found, replaced and taken away again', () => {
+    const s = new PdfService()
+    const { sourceId } = s.open(bytes('multi-page'))
+    const key = `${sourceId}:3`
+    const before = s.quadIndex(sourceId, 3).lines.map((l) => l.text)
+    // Typed with the other spelling of the same letter.
+    const typed = 'আ\u09DF'
+    expect(s.find(typed).matches).toHaveLength(0)
+    s.setOcrPages({ [key]: { ...layer, lines: [{ ...layer.lines[0]!, words: [{ ...layer.lines[0]!.words[0]!, text: typed.normalize('NFC') }] }] } })
+    expect(s.find(typed).matches.map((m) => m.page)).toEqual([3])
+    s.setOcrPages({ [key]: { ...layer, lines: [{ ...layer.lines[0]!, words: [{ ...layer.lines[0]!.words[0]!, text: 'নতুন' }] }] } })
+    expect(s.quadIndex(sourceId, 3).lines.map((l) => l.text)).toEqual([...before, 'নতুন'])
+    s.setOcrPages({ [key]: null })
+    expect(s.quadIndex(sourceId, 3).lines.map((l) => l.text)).toEqual(before)
+    s.close()
+  })
+  it('reaches a merged file, however it is opened', () => {
+    const s = new PdfService()
+    s.open(bytes('simple-text'))
+    const { sourceId } = s.addSource(bytes('multi-page'))
+    s.setOcrPages({ [`${sourceId}:0`]: layer })
+    expect(s.quadIndex(sourceId, 0).lines.at(-1)!.text).toBe(layer.lines[0]!.words[0]!.text)
+    expect(s.quadIndex('src-0', 0).lines.some((l) => l.text.includes('আ'))).toBe(false)
+    s.close()
+  })
+})

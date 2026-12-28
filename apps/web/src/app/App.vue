@@ -13,6 +13,8 @@ import ProtectDialog from '@/features/protect/ProtectDialog.vue'
 import MetadataDialog from '@/features/metadata/MetadataDialog.vue'
 import CompressDialog from '@/features/compress/CompressDialog.vue'
 import ImageExport from '@/features/export/ImageExport.vue'
+import OcrDialog from '@/features/ocr/OcrDialog.vue'
+import OcrBar from '@/features/ocr/OcrBar.vue'
 import TelemetryConsent from '@/features/settings/TelemetryConsent.vue'
 import HelpPanel from '@/features/help/HelpPanel.vue'
 import ToolsGuide from '@/features/help/ToolsGuide.vue'
@@ -93,6 +95,7 @@ function record(err: Error): void {
       the boundary so a failure in it is caught like any other.
     -->
     <RestorePrompt />
+    <OcrBar />
     <!--
       An accelerator over commands that already exist and are already
       reachable, which is why it is built last rather than beside them.
@@ -109,6 +112,7 @@ function record(err: Error): void {
     <MetadataDialog v-if="dialogs.isOpen('metadata')" @close="dialogs.close()" />
     <CompressDialog v-if="dialogs.isOpen('compress')" @close="dialogs.close()" />
     <ImageExport v-if="dialogs.isOpen('images')" @close="dialogs.close()" />
+    <OcrDialog v-if="dialogs.isOpen('ocr')" @close="dialogs.close()" />
     <HelpPanel v-if="dialogs.isOpen('help')" @close="dialogs.close()" />
     <ToolsGuide v-if="dialogs.isOpen('tools-guide')" @close="dialogs.close()" />
     <!--

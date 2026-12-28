@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { nanoid } from 'nanoid'
+import { useEventListener } from '@vueuse/core'
 import {
-  Copy, Trash2, BringToFront, SendToBack, Lock, LockOpen,
+  Copy, ClipboardCopy, Trash2, BringToFront, SendToBack, Lock, LockOpen,
   Highlighter, Underline, Strikethrough, SquareSlash, Bold, Italic, Link2, Move,
 } from 'lucide-vue-next'
 import { objectViewRect } from '@/features/overlay/objectViewRect'
@@ -123,6 +124,31 @@ function sendToBack(): void {
 const textSelected = computed(
   () => selection.pageId === props.page.id && selection.hasSelection,
 )
+
+/**
+ * Copy the selected text. The selection is drawn by the app, so the browser
+ * has nothing selected and would copy nothing.
+ *
+ * Left alone when the browser does have a selection of its own, or the
+ * cursor is in a text box: the user means that one.
+ */
+useEventListener(document, 'copy', (e: ClipboardEvent) => {
+  if (!textSelected.value || !e.clipboardData) return
+  const el = document.activeElement
+  if (el?.closest('input, textarea, [contenteditable]:not([contenteditable="false"])')) return
+  if (window.getSelection()?.toString()) return
+  e.clipboardData.setData('text/plain', selection.text)
+  e.preventDefault()
+})
+
+async function copyText(): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(selection.text)
+    selection.clear()
+  } catch {
+    doc.error = 'The text could not be copied. Your browser may be blocking the clipboard.'
+  }
+}
 
 const MARKUP_COLOURS = {
   highlight: [1, 0.9, 0.2] as [number, number, number],
@@ -563,6 +589,10 @@ function toggleLock(): void {
     :style="textStyle"
     @pointerdown.stop
   >
+    <IconButton size="sm" label="Copy text" data-copy-text @click="copyText()">
+      <ClipboardCopy :size="16" :stroke-width="1.5" />
+    </IconButton>
+    <span class="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
     <!--
       Bold and Italic act on the SELECTED characters -- see touchedLines.
     -->

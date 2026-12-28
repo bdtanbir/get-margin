@@ -142,6 +142,13 @@ export function useCommands(): ComputedRef<Command[]> {
         run: () => dialogs.show('images'),
       },
       {
+        id: 'doc:ocr',
+        label: 'Recognize text in scans (OCR)…',
+        group: 'Document',
+        available: hasDocument,
+        run: () => dialogs.show('ocr'),
+      },
+      {
         id: 'doc:find',
         label: 'Find in document…',
         group: 'Document',

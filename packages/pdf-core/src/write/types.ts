@@ -669,6 +669,37 @@ export type EditDocument = {
   }
   /** Remove all metadata on export. Takes precedence over `metadata`. */
   stripMetadata?: boolean
+  /**
+   * Text recognised on scanned pages, by `ocrKey`. Absent means none.
+   *
+   * Keyed by SOURCE page, not document page: the recognised text belongs to
+   * the picture, so it follows the page through reordering and merging.
+   */
+  ocr?: Record<string, OcrPage>
+}
+
+/** One recognised word. `box` is [x0, y0, x1, y1] in MuPDF page space. */
+export type OcrWord = {
+  text: string
+  box: [number, number, number, number]
+  /** 0 to 100, as the engine reports it. */
+  confidence: number
+}
+
+export type OcrLine = {
+  words: OcrWord[]
+  /** Where the line's baseline starts, and the unit direction it runs in. */
+  baseline: { x: number; y: number }
+  dir: { x: number; y: number }
+  /** Font size in points, estimated from the height of the row. */
+  size: number
+}
+
+export type OcrPage = { languages: string[]; lines: OcrLine[] }
+
+/** The key a source page's recognised text is stored under. */
+export function ocrKey(sourceId: SourceId, sourceIndex: number): string {
+  return `${sourceId}:${sourceIndex}`
 }
 
 
@@ -711,8 +742,10 @@ export type Op =
   /** Task 86 -- the document description. */
   | { type: 'setMetadata'; metadata: EditDocument['metadata'] }
   | { type: 'setStripMetadata'; strip: boolean }
+  /** Recognised text by `ocrKey`; null removes a page's. */
+  | { type: 'setOcrPages'; pages: Record<string, OcrPage | null> }
 
-export const EDIT_DOCUMENT_VERSION = 4
+export const EDIT_DOCUMENT_VERSION = 5
 
 /**
  * An edit document describing no edits at all.
