@@ -157,8 +157,16 @@ describe('buildReplacements on a scan', () => {
     expect(buildReplacements([match()], 'a', ctx({ inkFor })).patches[0]!.color).toEqual(match().color)
   })
 
+  it('writes Bangla in a face that has it, at a weight that face has', () => {
+    const of = (lineText: string, text: string) =>
+      buildReplacements([match({ hidden: true, lineText, weight: 500 })], text, ctx()).patches[0]!
+    expect(of('বার্ষিক সভা', 'নতুন')).toMatchObject({ fontFamily: 'Noto Sans Bengali', weight: 400 })
+    expect(of('the cat', 'বিড়াল').fontFamily).toBe('Noto Sans Bengali')
+    expect(of('the cat', 'a')).toMatchObject({ fontFamily: 'Inter', weight: 500 })
+  })
+
   it('skips a scanned line in a script no font of ours has', () => {
-    const plan = buildReplacements([match({ hidden: true, lineText: 'বার্ষিক সভা' })], 'a', ctx())
+    const plan = buildReplacements([match({ hidden: true, lineText: 'اجتماع سنوي' })], 'a', ctx())
     expect(plan.patches).toEqual([])
     expect(plan.skipped).toHaveLength(1)
   })

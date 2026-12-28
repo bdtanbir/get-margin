@@ -2,7 +2,6 @@ import type { ObjectWriter } from '../index.js'
 import type { StampObject } from '../types.js'
 import { appendContent, prependContent, addResource, fillColor, alphaState } from '../content.js'
 import { contentRectToPage, pagePointToContent, pageDirToContent, textMatrix, num } from '../coords.js'
-import { pdfText } from '../fonts.js'
 import { ASCENT_RATIO } from './text.js'
 
 /**
@@ -131,7 +130,7 @@ export const writeStamp: ObjectWriter = (ctx, object) => {
   // make the offset mean something different.
   ops.push(textMatrix(u, pen.x, pen.y))
 
-  ops.push(`${pdfText(font.font, text)} Tj`, 'ET')
+  ops.push(`${font.show(text)} Tj`, 'ET')
 
   const content = ops.join('\n')
   // Under the page's existing content, or over it. Both are wanted and

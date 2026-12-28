@@ -5,7 +5,7 @@ import {
   FONTS, SIGNATURE_FACES, DEFAULT_FAMILY, fontUrl, cssFamily, fontBytes, fontsForExport,
   faceFile, faceKey, cssWeight, cssStyle, weightsOf, hasItalic, fitStyle, familyLabel, stylesOf,
 } from '@/lib/fonts'
-import { ASCENT_RATIO, LINE_HEIGHT, familyForFont } from '@/lib/fonts'
+import { ASCENT_RATIO, LINE_HEIGHT, familyForFont, familyToWrite } from '@/lib/fonts'
 
 describe('the curated font set', () => {
   it('has a default that is actually in the set', () => {
@@ -81,6 +81,15 @@ describe('the curated font set', () => {
         expect(w, `${f.family} ${w}`).toBeLessThanOrEqual(800)
       }
     }
+  })
+})
+
+describe('familyToWrite', () => {
+  it('changes family only for Bangla, and only when the family has none', () => {
+    expect(familyToWrite('Hello', 'Inter')).toBe('Inter')
+    expect(familyToWrite('সভা', 'Inter')).toBe('Noto Sans Bengali')
+    expect(familyToWrite('সভা', 'Tinos')).toBe('Noto Serif Bengali')
+    expect(familyToWrite('সভা', 'Noto Serif Bengali')).toBe('Noto Serif Bengali')
   })
 })
 

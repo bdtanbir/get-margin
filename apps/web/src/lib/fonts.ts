@@ -1,5 +1,7 @@
 import type { EditObject } from '@margin/pdf-core'
-import { faceKey, nearestWeight, weightOf, patchRuns, REGULAR_WEIGHT, type FaceStyle } from '@margin/pdf-core'
+import {
+  faceKey, letters, nearestWeight, needsShaping, weightOf, patchRuns, REGULAR_WEIGHT, type FaceStyle,
+} from '@margin/pdf-core'
 import catalog from './fontCatalog.json'
 
 export { faceKey, type FaceStyle }
@@ -144,6 +146,19 @@ export function matchFamily(name: string): FontFamily | undefined {
     }
   }
   return best?.family
+}
+
+/** The families that have Bangla. No other can write it. */
+const BANGLA = { sans: 'Noto Sans Bengali', serif: 'Noto Serif Bengali' }
+
+/**
+ * `family`, or the Bangla face nearest to it when `text` has Bangla and
+ * `family` does not. On screen the browser would borrow another font's
+ * letters without a word; in the exported file they would be missing.
+ */
+export function familyToWrite(text: string, family: FontFamily): FontFamily {
+  if (!needsShaping(text) || Object.values(BANGLA).includes(family)) return family
+  return entry(family)?.fallback === 'serif' ? BANGLA.serif : BANGLA.sans
 }
 
 /**
@@ -348,7 +363,7 @@ export function measureText(
  * and the two have to agree or a centred spaced line lands off-centre on
  * export. Not the canvas's own `letterSpacing`, which is newer than the
  * browsers this runs in and which counts a gap after the last glyph too.
- * Code points, like the writer, so a character outside the BMP is one gap.
+ * Letters, like the writer: code points, except where Bangla joins them.
  */
 export function spacedWidth(
   text: string,
@@ -357,7 +372,7 @@ export function spacedWidth(
   style: FaceStyle | undefined,
   spacing: number | undefined,
 ): number {
-  const gaps = Math.max(0, [...text].length - 1)
+  const gaps = Math.max(0, letters(text).length - 1)
   return measureText(text, family, size, style) + (spacing ?? 0) * gaps
 }
 

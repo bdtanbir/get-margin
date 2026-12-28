@@ -86,6 +86,8 @@ describe('remembered replacements', () => {
 
   it('falls back to the closest face, not Inter, when it cannot ask', () => {
     expect(familyForLine('BCDFEE+Cambria-Bold')).toBe('Caladea')
+    expect(familyForLine('GlyphLessFontBangla')).toBe(familyForLine('GlyphLessFont'))
+    expect(familyForLine('GlyphLessFontBangla', 'সভা')).toBe('Noto Sans Bengali')
     expect(familyForLine('ABCDEF+Outfit-Regular')).toBe('Outfit')
   })
 })

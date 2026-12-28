@@ -68,16 +68,20 @@ const catalog = JSON.parse(
 const only = process.argv.slice(2)
 const FONTS = [...catalog.families, ...catalog.signature]
   .filter(({ family }) => only.length === 0 || only.includes(family))
-  .flatMap(({ query, base, weights, italic }) =>
+  .flatMap(({ query, subset, base, weights, italic }) =>
   weights.flatMap((w) => [
-    { query, spec: `${w}`, file: `${base}-${w}.ttf` },
-    ...(italic ? [{ query, spec: `${w}italic`, file: `${base}-${w}Italic.ttf` }] : []),
+    { query, subset, spec: `${w}`, file: `${base}-${w}.ttf` },
+    ...(italic ? [{ query, subset, spec: `${w}italic`, file: `${base}-${w}Italic.ttf` }] : []),
   ]),
 )
 
-async function ttfUrl(query, spec) {
+/**
+ * `subset` is for scripts beyond Latin. Without it the Bangla files come
+ * back with the letters and none of the rules that join them.
+ */
+async function ttfUrl(query, subset, spec) {
   const css = await (
-    await fetch(`https://fonts.googleapis.com/css?family=${query}:${spec}`, {
+    await fetch(`https://fonts.googleapis.com/css?family=${query}:${spec}${subset ? `&subset=${subset}` : ''}`, {
       headers: { 'User-Agent': UA },
     })
   ).text()
@@ -87,8 +91,8 @@ async function ttfUrl(query, spec) {
 }
 
 await mkdir(OUT, { recursive: true })
-for (const { query, spec, file } of FONTS) {
-  const bytes = new Uint8Array(await (await fetch(await ttfUrl(query, spec))).arrayBuffer())
+for (const { query, subset, spec, file } of FONTS) {
+  const bytes = new Uint8Array(await (await fetch(await ttfUrl(query, subset, spec))).arrayBuffer())
   // TrueType files start with 0x00010000; a woff2 starts 'wOF2'. Fail loudly
   // rather than committing something MuPDF will reject at export time.
   const magic = new DataView(bytes.buffer, bytes.byteOffset).getUint32(0)

@@ -216,6 +216,8 @@ lines can be searched, copied, highlighted and redacted, but not edited.
 
 ### Phase 4: Bangla editing
 
+**Built, waiting for review.** Results: `docs/findings/32-ocr-phase-4.md`.
+
 Search and copy work for Bangla from Phase 1. **Editing** needs more, because the export places one
 glyph per character and Bangla needs joined letters (ক্ষ) and reordered vowels (কি).
 

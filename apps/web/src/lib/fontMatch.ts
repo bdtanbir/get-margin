@@ -1,5 +1,5 @@
 import { reactive } from 'vue'
-import { FONTS, matchFamily, untag, type FontFamily } from './fonts'
+import { FONTS, familyToWrite, matchFamily, untag, type FontFamily } from './fonts'
 
 /**
  * What to draw an existing line in when the document's font is not one we
@@ -170,9 +170,11 @@ export function forgetReplacements(): void {
  * For the paths that cannot stop to ask -- Bold over a selection, Find and
  * Replace across a document. The inline editor asks instead; see
  * `needsReplacementChoice`.
+ *
+ * `text` is what the line says, which decides it for Bangla.
  */
-export function familyForLine(name: string): FontFamily {
-  return matchFamily(name) ?? rememberedReplacement(name) ?? similarFonts(name)[0]!.family
+export function familyForLine(name: string, text = ''): FontFamily {
+  return familyToWrite(text, matchFamily(name) ?? rememberedReplacement(name) ?? similarFonts(name)[0]!.family)
 }
 
 /**

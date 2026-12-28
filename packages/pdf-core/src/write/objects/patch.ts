@@ -6,7 +6,8 @@ import { appendContent, addResource, fillColor } from '../content.js'
 import {
   num, pageBoxToContent, pagePointToContent, pageDeltaToContent, pageDirToContent, textMatrix,
 } from '../coords.js'
-import { pdfText, faceKey } from '../fonts.js'
+import { faceKey, type RegisteredFont } from '../fonts.js'
+import { letters } from '../shape.js'
 import {
   blockLayout, layoutRuns, patchRuns, runsAdvance, truncateRuns, type PatchRun,
 } from '../patchRuns.js'
@@ -49,8 +50,8 @@ export class PatchRefused extends Error {
 export function missingGlyphs(font: mupdf.Font, text: string): string[] {
   const missing: string[] = []
   for (const ch of text) {
-    // Whitespace has no glyph in many fonts and needs none.
-    if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r') continue
+    // Whitespace has no glyph in many fonts and needs none, nor do joiners.
+    if (/[ \t\n\r\u200C\u200D]/.test(ch)) continue
     if (font.encodeCharacter(ch) === 0 && !missing.includes(ch)) missing.push(ch)
   }
   return missing
@@ -261,12 +262,12 @@ export const writeTextPatch: ObjectWriter = (ctx, object) => {
   const runFace = (run: PatchRun): string =>
     faceKey(o.fontFamily, { weight: run.weight, italic: run.italic })
   const allRuns = patchRuns(o)
-  const fontFor = new Map<string, { name: string; font: mupdf.Font }>()
+  const fontFor = new Map<string, { name: string; show: RegisteredFont['show'] }>()
   for (const run of allRuns) {
     const face = runFace(run)
     if (fontFor.has(face)) continue
     const font = ctx.fonts.resolve(face)
-    fontFor.set(face, { name: addResource(ctx.raw, ctx.page, 'Font', font.name, font.obj), font: font.font })
+    fontFor.set(face, { name: addResource(ctx.raw, ctx.page, 'Font', font.name, font.obj), show: font.show })
   }
 
   // A little bleed, because glyph quads sit tight against the ink and
@@ -306,7 +307,7 @@ export const writeTextPatch: ObjectWriter = (ctx, object) => {
      */
     let size = o.fontSize > 0 ? o.fontSize : line.size > 0 ? line.size : across * 0.8
     let runs = allRuns
-    let count = [...o.text].length
+    let count = letters(o.text).length
     const spacing = o.letterSpacing ?? 0
     // Measured WITH the spacing: the fit rules decide against the ink the
     // line will actually take up, and a spaced line takes up more. Each run
@@ -423,7 +424,7 @@ export const writeTextPatch: ObjectWriter = (ctx, object) => {
           rise = run.rise
           ops.push(`${num(size * rise)} Ts`)
         }
-        ops.push(`${pdfText(font.font, run.text)} Tj`)
+        ops.push(`${font.show(run.text)} Tj`)
       }
     })
     ops.push('ET')

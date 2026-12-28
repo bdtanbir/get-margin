@@ -1,4 +1,4 @@
-import type { Color, PatchRun, PatchSpan } from '@margin/pdf-core'
+import { letters, type Color, type PatchRun, type PatchSpan } from '@margin/pdf-core'
 import { cssStyle, cssWeight } from '@/lib/fonts'
 import { rgb } from '@/features/overlay/objects/svgPaint'
 import { normalizeSpans } from './linePatch'
@@ -163,6 +163,14 @@ export function restyleRange(
 ): EditRun[] {
   const out: EditRun[] = []
   let at = 0
+  // Whole letters: half of a joined Bangla one in bold is two broken ones.
+  for (const letter of letters(textOf(runs))) {
+    const next = at + [...letter].length
+    if (at < start && start < next) start = at
+    if (at < end && end < next) end = next
+    at = next
+  }
+  at = 0
   for (const run of runs) {
     const chars = [...run.text]
     const from = at

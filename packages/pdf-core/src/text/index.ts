@@ -2,7 +2,7 @@ import { saneQuad } from './saneQuad.js'
 import type { PdfDocument } from '../engine.js'
 import type { Color } from '../write/types.js'
 import { detectWeight, pageFontFacts } from './fontWeights.js'
-import { OCR_FONT } from '../ocr/font.js'
+import { ocrHeight } from '../ocr/font.js'
 import { hiddenIndices, hiddenTextTest, invisibleCharTest } from './invisible.js'
 
 /** 8 numbers: the four corners of one character's box, in MuPDF page space. */
@@ -163,6 +163,46 @@ function toRgb(color: readonly number[] | undefined): Color {
   return [color[0]!, color[1]!, color[2]!]
 }
 
+/**
+ * The letters of a recognised line, each given the room it was written in.
+ *
+ * They are drawn wide enough for the widest word on the line, so each
+ * really ends where the next begins. A sign that joins the letter before
+ * it, such as the dot of \u09DF, comes back with no width at all: it and its
+ * letter share the room up to the next one. Left out, that room would be a
+ * gap in the word, and a redaction would leave what the picture has there.
+ */
+function spread(chars: CharQuad[]): void {
+  const widthOf = (q: Quad): number => Math.hypot(q[2] - q[0], q[3] - q[1])
+  /** How wide the letters of the word before are. */
+  let step = Infinity
+  for (let i = 0; i < chars.length;) {
+    const { char, quad: q } = chars[i]!
+    const natural = widthOf(q)
+    let end = i + 1
+    while (end < chars.length && widthOf(chars[end]!.quad) <= 0.01) end++
+    const count = end - i
+    const next = chars[end]?.quad
+    if (natural > 0.01) {
+      const room = next ? Math.hypot(next[0] - q[0], next[1] - q[1]) : step * count
+      // A space fills its gap, however wide.
+      const each = (char === ' ' && count === 1 && next ? room : Math.min(room, natural * count)) / count
+      const at = (corner: 0 | 4, n: number): [number, number] => {
+        const t = (each * n) / natural
+        return [q[corner] + (q[corner + 2]! - q[corner]) * t, q[corner + 1]! + (q[corner + 3]! - q[corner + 1]!) * t]
+      }
+      for (let n = 0; n < count; n++) {
+        chars[i + n] = {
+          char: chars[i + n]!.char,
+          quad: [...at(0, n), ...at(0, n + 1), ...at(4, n), ...at(4, n + 1)] as Quad,
+        }
+      }
+      step = char === ' ' ? Infinity : each
+    }
+    i = end
+  }
+}
+
 /** The page-space box around every corner of every glyph. */
 export function unionOf(chars: CharQuad[]): [number, number, number, number] {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
@@ -309,35 +349,17 @@ export function buildQuadIndex(doc: PdfDocument, pageIndex: number): PageQuadInd
           })
           // OCR stretches each word sideways to fit the picture, and MuPDF
           // reports a stretched glyph as a bigger one. So its pieces say
-          // nothing, and where the font is the usual empty one -- exactly
-          // as tall as its size -- the size is read off the height.
+          // nothing, and where the font is an empty one of a known height
+          // for its size, the size is read off the height.
           // A mark that joins the letter before it has no width, and MuPDF
           // moves it to that letter's edge: it cannot be looked up.
           const drawn = glyphs.filter((g) => Math.hypot(g.quad[2] - g.quad[0], g.quad[3] - g.quad[1]) > 0.01)
           const isHidden = drawn.length > 0 && drawn.every((g) => isHiddenText(g.origin))
-          if (isHidden && font === OCR_FONT) {
+          const height = ocrHeight(font)
+          if (isHidden && height) {
             const tall = chars.map(({ quad: q }) => Math.hypot(q[4] - q[0], q[5] - q[1])).sort((a, b) => a - b)
-            size = tall[tall.length >> 1] || size
-            // Its letters are drawn wide enough for the widest word on the
-            // line, so each really ends where the next one begins.
-            for (let i = 0; i + 1 < chars.length; i++) {
-              const q = [...chars[i]!.quad] as Quad, next = chars[i + 1]!.quad
-              const width = Math.hypot(q[2] - q[0], q[3] - q[1])
-              if (chars[i]!.char !== ' ' && Math.hypot(next[0] - q[0], next[1] - q[1]) >= width) continue
-              q[2] = next[0]; q[3] = next[1]; q[6] = next[4]; q[7] = next[5]
-              chars[i] = { char: chars[i]!.char, quad: q }
-            }
-            // The last one has no next, but the letters of a word are all as
-            // wide as each other.
-            const end = chars.length - 1
-            if (end > 0 && chars[end - 1]!.char !== ' ') {
-              const q = [...chars[end]!.quad] as Quad, before = chars[end - 1]!.quad
-              const width = Math.hypot(q[2] - q[0], q[3] - q[1])
-              const part = width > 0 ? Math.min(1, Math.hypot(before[2] - before[0], before[3] - before[1]) / width) : 1
-              q[2] = q[0] + (q[2] - q[0]) * part; q[3] = q[1] + (q[3] - q[1]) * part
-              q[6] = q[4] + (q[6] - q[4]) * part; q[7] = q[5] + (q[7] - q[5]) * part
-              chars[end] = { char: chars[end]!.char, quad: q }
-            }
+            size = tall[tall.length >> 1]! / height || size
+            spread(chars)
             bbox = unionOf(chars)
           }
           lines.push({

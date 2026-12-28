@@ -385,6 +385,8 @@ export function replay(
       opts.onProgress?.(done, pagesToWrite.length)
     }
 
+    fonts.finish()
+
     // AFTER the object writers: a field created in this same session has to
     // exist before a value can be set on it.
     if (hasFills) {

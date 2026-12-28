@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import { getPdfClient } from '@/workers/pdfClient'
 import type { TextPatchObject } from '@margin/pdf-core'
-import { blockLayout, layoutRuns, patchRuns, runsAdvance, truncateRuns } from '@margin/pdf-core'
+import { blockLayout, layoutRuns, letters, patchRuns, runsAdvance, truncateRuns } from '@margin/pdf-core'
 import { cssFamily, cssWeight, cssStyle, loadFont, measureText, ASCENT_RATIO } from '@/lib/fonts'
 import { rgb } from './svgPaint'
 
@@ -151,7 +151,7 @@ const laid = computed(() => {
   let size = o.fontSize > 0 ? o.fontSize : h * 0.8
   const all = patchRuns(o)
   let runs = all
-  let count = [...o.text].length
+  let count = letters(o.text).length
   // With the letter spacing counted, as the writer counts it: the fit
   // rules are about the ink the line takes up, and a spaced line takes
   // up more. Each run in its own face, as the writer measures it, since a

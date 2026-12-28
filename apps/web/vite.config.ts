@@ -230,9 +230,10 @@ export default defineConfig({
             handler: 'CacheFirst',
             options: {
               cacheName: 'margin-wasm',
-              // Two, not one: a build deployed while a tab is open leaves
-              // the old hash in use until that tab reloads.
-              expiration: { maxEntries: 2 },
+              // MuPDF, and HarfBuzz once Bangla is written. Twice over: a
+              // build deployed while a tab is open leaves the old hash in
+              // use until that tab reloads.
+              expiration: { maxEntries: 4 },
               cacheableResponse: { statuses: [0, 200] },
             },
           },

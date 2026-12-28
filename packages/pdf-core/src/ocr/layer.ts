@@ -3,7 +3,8 @@ import { geometryFromPageObject, type RawObj } from '../geometry.js'
 import { addResource, appendContent } from '../write/content.js'
 import { num, pageDirToContent, pagePointToContent, textMatrix } from '../write/coords.js'
 import type { OcrLine, OcrPage } from '../write/types.js'
-import { addOcrFont, GLYPH_WIDTH, ocrText } from './font.js'
+import { needsShaping } from '../write/shape.js'
+import { addOcrFont, BANGLA, GLYPH_WIDTH, LATIN, ocrText, type Reach } from './font.js'
 
 export type OcrWriter = (page: mupdf.PDFPage, layer: OcrPage) => void
 
@@ -39,7 +40,7 @@ function level(line: OcrLine): Pick<OcrLine, 'dir' | 'baseline' | 'size'> {
  * lines the page already had keep their numbers.
  */
 export function createOcrWriter(raw: mupdf.PDFDocument): OcrWriter {
-  let font: mupdf.PDFObject | undefined
+  const fonts = new Map<Reach, mupdf.PDFObject>()
   /** A page listed twice in the document is one object; write to it once. */
   const written = new Set<number>()
 
@@ -52,8 +53,14 @@ export function createOcrWriter(raw: mupdf.PDFDocument): OcrWriter {
       if (written.has(id)) return
       written.add(id)
     }
-    font ??= addOcrFont(raw)
-    const name = addResource(raw, page, 'Font', 'OcrF', font)
+    const names = new Map<Reach, string>()
+    const nameOf = (reach: Reach): string => {
+      const font = fonts.get(reach) ?? addOcrFont(raw, reach)
+      fonts.set(reach, font)
+      const name = names.get(reach) ?? addResource(raw, page, 'Font', 'OcrF', font)
+      names.set(reach, name)
+      return name
+    }
     const geometry = geometryFromPageObject(pageObj as unknown as RawObj)
 
     const ops = ['BT', '3 Tr']
@@ -69,7 +76,8 @@ export function createOcrWriter(raw: mupdf.PDFDocument): OcrWriter {
       const pen = pagePointToContent(
         { x: baseline.x + dir.x * start, y: baseline.y + dir.y * start }, geometry,
       )
-      ops.push(`/${name} ${num(size)} Tf`, textMatrix(pageDirToContent(dir, geometry), pen.x, pen.y))
+      const reach = line.words.some((w) => needsShaping(w.text)) ? BANGLA : LATIN
+      ops.push(`/${nameOf(reach)} ${num(size)} Tf`, textMatrix(pageDirToContent(dir, geometry), pen.x, pen.y))
 
       // ONE operator for the whole line, each letter moved to where its word
       // puts it. Preview takes text drawn by separate operators apart as soon

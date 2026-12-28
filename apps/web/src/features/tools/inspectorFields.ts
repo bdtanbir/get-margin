@@ -1,3 +1,4 @@
+import { normalizeUri } from '@/lib/linkUrl'
 import type { EditObject, FieldObject } from '@margin/pdf-core'
 import { FONTS, WEIGHT_NAMES, familyLabel, fitStyle, hasItalic, weightsOf } from '@/lib/fonts'
 import { normalizeSpans, stripAxes } from '@/features/patch/linePatch'
@@ -14,7 +15,15 @@ function refitSpans(o: TextPatchObject, family: string): TextPatchObject['spans'
     return { ...s, ...fitted }
   }))
 }
-import { normalizeUri } from '@/lib/linkUrl'
+
+/** The change that puts an object in `family`, in faces that family has. */
+export function moveToFamily(object: EditObject, family: string): Record<string, unknown> {
+  return {
+    fontFamily: family,
+    ...fitStyle(family, object as { weight?: number; italic?: boolean }),
+    ...(object.kind === 'textPatch' && object.spans ? { spans: refitSpans(object, family) } : {}),
+  }
+}
 
 export type Field =
   | {
@@ -215,11 +224,7 @@ export function patchFor(
 ): Record<string, unknown> {
   const stored = field.type === 'select' && field.numeric ? Number(value) : value
   if (field.key === 'fontFamily' && typeof stored === 'string') {
-    return {
-      fontFamily: stored,
-      ...fitStyle(stored, object as { weight?: number; italic?: boolean }),
-      ...(object.kind === 'textPatch' && object.spans ? { spans: refitSpans(object, stored) } : {}),
-    }
+    return moveToFamily(object, stored)
   }
   /**
    * On a line with differently-styled pieces, the inspector's Weight,

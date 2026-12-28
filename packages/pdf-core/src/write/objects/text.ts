@@ -2,7 +2,7 @@ import type { ObjectWriter } from '../index.js'
 import type { TextObject } from '../types.js'
 import { appendContent, addResource, fillColor, alphaState } from '../content.js'
 import { contentRectToPage, pagePointToContent, pageBasis, textMatrix, num } from '../coords.js'
-import { pdfText, faceKey, spacedAdvance } from '../fonts.js'
+import { faceKey, spacedAdvance } from '../fonts.js'
 
 /**
  * Baseline sits this fraction of the font size below the line's top, and
@@ -64,7 +64,7 @@ export const writeText: ObjectWriter = (ctx, object) => {
     const offset =
       o.align === 'center' ? (box.w - advance) / 2 : o.align === 'right' ? box.w - advance : 0
     const pen = pagePointToContent({ x: box.x + offset, y: box.y + fromTop }, g)
-    ops.push(textMatrix(right, pen.x, pen.y), `${pdfText(font.font, line)} Tj`)
+    ops.push(textMatrix(right, pen.x, pen.y), `${font.show(line)} Tj`)
   })
 
   ops.push('ET')

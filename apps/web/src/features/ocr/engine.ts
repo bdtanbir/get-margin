@@ -1,6 +1,6 @@
 import type { OcrImage, OcrPage } from '@margin/pdf-core'
 import { OCR_ENGINE_VERSION, type OcrLanguage } from './languages'
-import { loadFont, measureText } from '@/lib/fonts'
+import { familyToWrite, loadFont, measureText } from '@/lib/fonts'
 import { familyForLine } from '@/lib/fontMatch'
 import { certainty, toOcrPage } from './toOcrPage'
 
@@ -8,7 +8,7 @@ import { certainty, toOcrPage } from './toOcrPage'
 const PAGE_TIMEOUT_MS = 90_000
 const START_TIMEOUT_MS = 120_000
 
-/** The face a scanned line is redrawn in, by the name its text goes by. */
+/** The face a scanned line is redrawn in, by the name its text goes by. Bangla has its own. */
 const FACE = familyForLine('GlyphLessFont')
 
 export type OcrReading = { page: OcrPage; certainty: number }
@@ -71,7 +71,8 @@ export async function startOcrEngine(languages: OcrLanguage[], signal: AbortSign
   }
 
   // Before anything is measured with it. Without it a page still reads.
-  await loadFont(FACE).catch(() => {})
+  await Promise.all([FACE, ...(languages.includes('ben') ? [familyToWrite('ক', FACE)] : [])]
+    .map((family) => loadFont(family).catch(() => {})))
   const worker = await within(starting, START_TIMEOUT_MS, 'The text recognizer took too long to load.')
   return {
     async read(image, progress) {
@@ -81,7 +82,7 @@ export async function startOcrEngine(languages: OcrLanguage[], signal: AbortSign
         worker.recognize(picture, {}, { text: false, blocks: true }), PAGE_TIMEOUT_MS, 'This page took too long to read.',
       )
       return {
-        page: toOcrPage(data, image, languages, (text) => measureText(text, FACE, 100) / 100),
+        page: toOcrPage(data, image, languages, (text) => measureText(text, familyToWrite(text, FACE), 100) / 100),
         certainty: certainty(data),
       }
     },

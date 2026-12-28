@@ -10,7 +10,7 @@ The catalogue is `src/lib/fontCatalog.json`: the fetch script reads it to know
 what to download, the app reads it to know what to offer, and the test in
 `test/lib/fonts.test.ts` checks that every file the catalogue claims exists,
 every file that exists is claimed, and every file declares the style its name
-says. 307 files, 14 MB, fetched on demand -- a document pays only for
+says. 311 files, 15 MB, fetched on demand -- a document pays only for
 the faces it uses.
 
 ## Body faces
@@ -53,6 +53,8 @@ picker shows both names.
 | Mrs Saint Delafield | `MrsSaintDelafield-<weight>.ttf` | 400 | no | Copyright (c) 2004 Alejandro Paul (sudtipos@sudtipos.com),with Reserved Font Name "Mrs Saint Delafield" |
 | Montserrat | `Montserrat-<weight>.ttf`, `Montserrat-<weight>Italic.ttf` | 100, 200, 300, 400, 500, 600, 700, 800 | yes | Copyright 2011 The Montserrat Project Authors (https://github.com/JulietaUla/Montserrat) |
 | Noto Sans | `NotoSans-<weight>.ttf`, `NotoSans-<weight>Italic.ttf` | 100, 200, 300, 400, 500, 600, 700, 800 | yes | Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic) |
+| Noto Sans Bengali | `NotoSansBengali-<weight>.ttf` | 400, 700 | no | Copyright 2025 The Noto Project Authors (https://github.com/notofonts/bengali) |
+| Noto Serif Bengali | `NotoSerifBengali-<weight>.ttf` | 400, 700 | no | Copyright 2025 The Noto Project Authors (https://github.com/notofonts/bengali) |
 | Nunito | `Nunito-<weight>.ttf`, `Nunito-<weight>Italic.ttf` | 200, 300, 400, 500, 600, 700, 800 | yes | Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito) |
 | Oswald | `Oswald-<weight>.ttf` | 200, 300, 400, 500, 600, 700 | no | Copyright 2016 The Oswald Project Authors (https://github.com/googlefonts/OswaldFont) |
 | Outfit | `Outfit-<weight>.ttf` | 100, 200, 300, 400, 500, 600, 700, 800 | no | Copyright 2021 The Outfit Project Authors (https://github.com/Outfitio/Outfit-Fonts) |
@@ -138,5 +140,7 @@ Subsetting — which would cut each to a few KB — needs `pdf-lib` +
 
 ## Scope
 
-Registered with `addSimpleFont(font, 'Latin')`. Non-Latin scripts are out of
-scope for Phase 2 — a stated limitation, not an oversight.
+Latin, Greek and Cyrillic where a family has them, one glyph per character. Bangla
+needs its letters joined; the two Bengali families are the only ones that carry the
+rules for it, and the export builds a small font from them with one glyph per joined
+letter (`packages/pdf-core/src/write/letterFont.ts`).

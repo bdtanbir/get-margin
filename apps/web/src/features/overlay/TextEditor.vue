@@ -5,7 +5,8 @@ import type { TextObject } from '@margin/pdf-core'
 import type { PageState } from '@/stores/document'
 import { useEditsStore } from '@/stores/edits'
 import { useToolsStore } from '@/stores/tools'
-import { cssFamily, cssWeight, cssStyle, loadFont, LINE_HEIGHT } from '@/lib/fonts'
+import { cssFamily, cssWeight, cssStyle, familyToWrite, loadFont, LINE_HEIGHT } from '@/lib/fonts'
+import { moveToFamily } from '@/features/tools/inspectorFields'
 import { rgb } from './objects/svgPaint'
 import { noZoomTextSize } from '@/lib/textFieldZoom'
 
@@ -95,7 +96,9 @@ function onInput(e: Event): void {
   // contenteditable expresses as <div>/<br>, which textContent flattens
   // into one run-together line.
   const text = (e.target as HTMLElement).innerText.replace(/\n$/, '')
-  edits.applyOp({ type: 'updateObject', id: o.id, patch: { text } }, 'Type')
+  const family = familyToWrite(text, o.fontFamily)
+  const patch = { text, ...(family === o.fontFamily ? {} : moveToFamily(o, family)) }
+  edits.applyOp({ type: 'updateObject', id: o.id, patch }, 'Type')
   commitSoon()
 }
 

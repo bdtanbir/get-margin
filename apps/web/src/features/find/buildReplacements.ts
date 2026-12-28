@@ -1,6 +1,7 @@
 import { nanoid } from 'nanoid'
 import { hashText, type Color, type EditObject, type TextPatchObject } from '@margin/pdf-core'
 import type { PageMatch } from '@/stores/find'
+import { familyToWrite, fitStyle } from '@/lib/fonts'
 import { whyNotRedrawn } from '@/features/patch/scanLine'
 import type { BackgroundSample } from '@/features/patch/sampleBackground'
 
@@ -144,6 +145,7 @@ export function buildReplacements(
     const sample = ctx.sampleFor(first)
     if ((sample?.confidence ?? 0) < 0.75) lowConfidence++
 
+    const fontFamily = familyToWrite(text, ctx.familyOf?.(first.font) ?? ctx.fontFamily)
     patches.push({
       id: nanoid(10),
       pageId,
@@ -155,12 +157,13 @@ export function buildReplacements(
       originalHash: hashText(original),
       originalText: original,
       text,
-      fontFamily: ctx.familyOf?.(first.font) ?? ctx.fontFamily,
+      fontFamily,
       // The weight and slope the line is already set in, so Replace All
       // does not un-bold or straighten every heading it touches. The match
       // carries them out of the extraction for exactly this.
       weight: first.weight,
       italic: first.italic,
+      ...fitStyle(fontFamily, { weight: first.weight, italic: first.italic }),
       // The line's own size and pen position, for the same reason as the
       // weight: a patch built without them shows a zero in the inspector
       // and previews at the wrong height.

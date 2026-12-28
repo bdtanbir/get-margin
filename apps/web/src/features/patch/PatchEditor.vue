@@ -7,16 +7,17 @@ import type { PageState } from '@/stores/document'
 import type {
   Color, EditObject, PageQuadIndex, TextPatchObject,
 } from '@margin/pdf-core'
-import { blockLayout, isBoldWeight, patchRuns, runsAdvance, weightOf } from '@margin/pdf-core'
+import { blockLayout, isBoldWeight, needsShaping, patchRuns, runsAdvance, weightOf } from '@margin/pdf-core'
 import { useDocumentStore } from '@/stores/document'
 import { useEditsStore } from '@/stores/edits'
 import { useToolsStore } from '@/stores/tools'
 import { useViewportStore } from '@/stores/viewport'
 import { getPdfClient } from '@/workers/pdfClient'
 import {
-  fontsForExport, measureText, cssFamily, cssWeight, cssStyle, faceKey, loadFont,
+  familyToWrite, fontsForExport, measureText, cssFamily, cssWeight, cssStyle, faceKey, loadFont,
   DEFAULT_FAMILY,
 } from '@/lib/fonts'
+import { moveToFamily } from '@/features/tools/inspectorFields'
 import { familyForLine, needsReplacementChoice, rememberReplacement } from '@/lib/fontMatch'
 import FontReplacementDialog from './FontReplacementDialog.vue'
 import { rgb } from '@/features/overlay/objects/svgPaint'
@@ -87,12 +88,13 @@ const weight = ref(400)
  * The family the replacement is drawn in: the one the line's own font is,
  * when it is in our set, and Inter when it is not. The patch's own family
  * once it has one, read live from the store, so a change made in the
- * inspector while the field is open is the family typed in.
+ * inspector while the field is open is the family typed in -- unless what
+ * is typed is Bangla and that family has none.
  */
 const seededFamily = ref(DEFAULT_FAMILY)
 const family = computed(() => {
   const stored = editingId.value ? edits.doc.objects[editingId.value] : undefined
-  return (stored && 'fontFamily' in stored && stored.fontFamily) || seededFamily.value
+  return familyToWrite(draft.value, (stored && 'fontFamily' in stored && stored.fontFamily) || seededFamily.value)
 })
 /**
  * The size the replacement will be set in, in page units.
@@ -676,7 +678,7 @@ function ensurePatch(lineIndex: number, chosen?: string): TextPatchObject | unde
   const para = paragraphAt(index, lineIndex, (i) => !!patchOn(i) || cannotRedraw(index.lines[i]))
   if (!para) return undefined
   const lead = index.lines[para.lines[0]!]!
-  const fontFamily = chosen ?? familyForLine(lead.font)
+  const fontFamily = chosen ?? familyForLine(lead.font, para.lines.map((i) => index.lines[i]!.text).join(' '))
   const bitmap = vp.bitmapFor(props.page.id)
   const object = buildParagraphPatch({
     pageId: props.page.id,
@@ -706,7 +708,7 @@ async function begin(lineIndex: number, chosen?: string): Promise<void> {
   // the inspector has every face for whoever wants another.
   if (
     chosen === undefined && target && !target.hidden && !patchOn(lineIndex) &&
-    needsReplacementChoice(target.font)
+    !needsShaping(target.text) && needsReplacementChoice(target.font)
   ) {
     asking.value = lineIndex
     return
@@ -722,7 +724,7 @@ async function begin(lineIndex: number, chosen?: string): Promise<void> {
   const lead = existing?.lineIndex ?? lineIndex
   editing.value = lead
   editingId.value = existing?.id
-  seededFamily.value = chosen ?? familyForLine(props.index?.lines[lead]?.font ?? '')
+  seededFamily.value = chosen ?? existing?.fontFamily ?? familyForLine(props.index?.lines[lead]?.font ?? '')
   if (existing) edits.select([existing.id])
   draft.value = existing ? existing.text : originalText.value
   const line = props.index?.lines[lead]
@@ -906,6 +908,8 @@ function commit(): void {
       cancel()
       return
     }
+    const moved = stored && stored.fontFamily !== family.value
+      ? moveToFamily({ ...stored, ...fields } as TextPatchObject, family.value) : {}
     edits.applyOp(
       {
         type: 'updateObject',
@@ -914,6 +918,7 @@ function commit(): void {
           text: fields.text, fit: fit.value, fontSize: size.value,
           weight: fields.weight, italic: fields.italic,
           spans: fields.spans,
+          ...moved,
           // Defensive rather than load-bearing, and the distinction is
           // worth stating: reaching this path means the line already had a
           // patch, so the colour was seeded from the STORE, and immer

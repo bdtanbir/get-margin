@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   buildLinePatch, documentStyle, isPristine, stripAxes,
 } from '@/features/patch/linePatch'
+import { restyleRange } from '@/features/patch/richLine'
 import { patchFor, fieldsFor } from '@/features/tools/inspectorFields'
 import type { Color, LineRun, TextPatchObject } from '@margin/pdf-core'
 
@@ -61,5 +62,13 @@ describe('patches over a line in more than one style', () => {
     const patch = build()
     const field = fieldsFor(patch).find((f) => f.key === 'fontSize')!
     expect(patchFor(patch, field, 15)).toEqual({ fontSize: 15 })
+  })
+})
+
+describe('restyling part of a Bangla word', () => {
+  it('takes whole letters, never half of a joined one', () => {
+    const run = { text: 'ক্ষুদ্র', weight: 400, italic: false, scale: 1, rise: 0, color: [0, 0, 0] as [number, number, number] }
+    const bold = restyleRange([run], 1, 3, () => ({ weight: 700 }))
+    expect(bold.map((r) => [r.text, r.weight])).toEqual([['ক্ষু', 700], ['দ্র', 400]])
   })
 })

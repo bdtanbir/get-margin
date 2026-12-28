@@ -316,7 +316,11 @@ describe('toOcrPage', () => {
     expect(size(() => 0.8)).toBeCloseTo(12.5)
     // Nothing like the face it is measured with, or not one it can draw.
     expect(size(() => 0.2)).toBe(10)
-    expect(size(() => 0.8, 'সভা')).toBe(10)
+    // A Bangla row is taller than its type, so less of it is within reason.
+    expect(size(() => 1.6, 'সভা')).toBeCloseTo(6.25)
+    expect(size(() => 1.6)).toBe(10)
+    expect(size(() => 0.2, 'সভা')).toBe(7.5)
+    expect(size(() => 0.8, 'سنة')).toBe(10)
   })
 
   it('leaves out a line that was all noise', () => {

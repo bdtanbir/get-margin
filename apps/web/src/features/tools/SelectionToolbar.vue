@@ -365,7 +365,7 @@ const touchedLines = computed<Array<{ index: number; line: LineRun; start: numbe
  */
 function selectedRuns(index: number, line: LineRun, start: number, end: number) {
   const patch = patchOnLine(Object.values(edits.doc.objects), props.page.id, index)
-  const family = patch?.fontFamily ?? familyForLine(line.font)
+  const family = patch?.fontFamily ?? familyForLine(line.font, line.text)
   const runs = patchRuns(patch ?? buildLinePatch({
     pageId: props.page.id, lineIndex: index, line, fontFamily: family,
     style: documentStyle(line, family), background: undefined, z: 0,
@@ -465,7 +465,7 @@ function toggleStyle(axis: 'bold' | 'italic'): void {
         pageId: props.page.id,
         lineIndex: index,
         line,
-        fontFamily: familyForLine(line.font),
+        fontFamily: familyForLine(line.font, line.text),
         style: { ...documentStyle(line), ...change(axis, next) },
         background: sampleBackground(bitmap, lineBox(line), bitmap ? bitmap.scale : 1),
         z: edits.nextZ(),
@@ -562,7 +562,7 @@ function moveLine(): void {
         pageId: props.page.id,
         lineIndex: index,
         line,
-        fontFamily: familyForLine(line.font),
+        fontFamily: familyForLine(line.font, line.text),
         style: documentStyle(line),
         background: sampleBackground(bitmap, lineBox(line), bitmap ? bitmap.scale : 1),
         z: edits.nextZ(),

@@ -6,8 +6,10 @@ import { isOnPage, placeOf, useFindStore, type PageMatch } from '@/stores/find'
 import { useViewportStore } from '@/stores/viewport'
 import { useEditsStore } from '@/stores/edits'
 import { useViewportStore as useVp } from '@/stores/viewport'
-import { DEFAULT_FAMILY } from '@/lib/fonts'
+import type { TextPatchObject } from '@margin/pdf-core'
+import { DEFAULT_FAMILY, familyToWrite } from '@/lib/fonts'
 import { familyForLine } from '@/lib/fontMatch'
+import { moveToFamily } from '@/features/tools/inspectorFields'
 import { sampleInk } from '@/features/patch/scanLine'
 import { sampleBackground } from '@/features/patch/sampleBackground'
 import { patchOnLine } from '@/features/patch/linePatch'
@@ -141,7 +143,10 @@ function apply(matches: PageMatch[], label: string): void {
     // covers on the line, and whichever the writer reached last would
     // silently discard the other.
     for (const { id, text } of plan.updates) {
-      edits.applyOp({ type: 'updateObject', id, patch: { text } }, label)
+      const o = edits.doc.objects[id] as TextPatchObject
+      const family = familyToWrite(text, o.fontFamily)
+      const patch = { text, ...(family === o.fontFamily ? {} : moveToFamily(o, family)) }
+      edits.applyOp({ type: 'updateObject', id, patch }, label)
     }
   })
 

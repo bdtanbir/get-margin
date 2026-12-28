@@ -16,11 +16,14 @@ function sizeOf(words: Array<{ text: string; length: number }>, height: number, 
   let drawn = 0, natural = 0
   for (const { text, length } of words) {
     const width = measure?.(text) ?? 0
-    // Only what the measuring face can draw.
-    if (width <= 0 || !/^[\p{Script=Latin}\p{Script=Common}]+$/u.test(text)) continue
+    // Only what the measuring faces can draw.
+    if (width <= 0 || !/^[\p{Script=Latin}\p{Script=Bengali}\p{Script=Common}\u200C\u200D]+$/u.test(text)) continue
     natural += width
     drawn += length
   }
+  // Bangla's row holds its signs above and below the letters too: the type
+  // measured 0.66 to 0.88 of it, where Latin type is as tall as its row.
+  if (words.some(({ text }) => /\p{Script=Bengali}/u.test(text))) height *= 0.75
   const fitted = natural > 0 ? drawn / natural : 0
   return fitted > height * 0.75 && fitted < height * 1.5 ? fitted : height
 }

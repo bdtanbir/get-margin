@@ -126,6 +126,42 @@ describe('the recognised text layer', () => {
     expect(tilted(0.1)).toBeGreaterThan(8)
   })
 
+  it('keeps the size of a Bangla line, in a box its signs fit in', () => {
+    const { lines } = viewer('simple-text', 0).index
+    const bangla = lines.find((l) => l.text.includes('সভার'))!, latin = lines.find((l) => l.text.startsWith('Quarterly'))!
+    expect(bangla.size).toBeCloseTo(14, 1)
+    expect(latin.size).toBeCloseTo(14, 1)
+    // The baseline is at 140.
+    const [, top, , , , bottom] = bangla.chars[0]!.quad
+    expect(top).toBeLessThan(140 - 14)
+    expect(bottom).toBeGreaterThan(140 + 14 * 0.39)
+    expect(latin.chars[0]!.quad[5] - latin.chars[0]!.quad[1]).toBeCloseTo(14, 1)
+  })
+
+  it.each(['সভায়', 'বন্ধু', 'কর্তৃ', 'চাঁদ', 'হৃদয়'])('leaves no gap in the box of %s, wherever its signs are', (text) => {
+    const w = text.normalize('NFC')
+    const doc = PdfDocument.open(bytes('simple-text'))
+    try {
+      const word = (t: string, x0: number, x1: number) =>
+        ({ text: t, box: [x0, 100, x1, 114] as [number, number, number, number], confidence: 90 })
+      const line = (words: ReturnType<typeof word>[]) =>
+        ({ words, baseline: { x: 40, y: 112 }, dir: { x: 1, y: 0 }, size: 14 })
+      // In the middle of a line, and at its end.
+      doc.addOcrLayer(0, { languages: ['ben'], lines: [
+        line([word('ক', 20, 34), word(w, 40, 100), word('পর', 110, 140)]),
+        { ...line([word('পর', 10, 34), word(w, 40, 100)]), baseline: { x: 40, y: 212 } },
+      ] })
+      const found = buildQuadIndex(doc, 0).lines.filter((l) => l.text.includes(w))
+      expect(found).toHaveLength(2)
+      for (const { text: all, chars } of found) {
+        const quads = chars.slice(all.indexOf(w), all.indexOf(w) + w.length).map((c) => c.quad)
+        expect(quads[0]![0]).toBeCloseTo(40, 0)
+        expect(quads.at(-1)![2]).toBeCloseTo(100, 0)
+        for (let i = 1; i < quads.length; i++) expect(quads[i]![0]).toBeCloseTo(quads[i - 1]![2], 1)
+      }
+    } finally { doc.close() }
+  })
+
   it('finds a Bangla word', () => {
     expect(findInPage(viewer('simple-text', 0).index, 'সভার', {})).toHaveLength(1)
   })

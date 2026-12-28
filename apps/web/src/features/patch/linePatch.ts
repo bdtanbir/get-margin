@@ -81,7 +81,7 @@ export type PatchStyle = {
  * `family` -- the family the patch will be drawn in, which defaults to the
  * one the line resolves to.
  */
-export function documentStyle(line: LineRun, family: string = familyForLine(line.font)): PatchStyle {
+export function documentStyle(line: LineRun, family: string = familyForLine(line.font, line.text)): PatchStyle {
   // Snapped to what the family has: a Medium heading in a face we carry
   // only at 400 and 700 is drawn at the nearest, not refused.
   const face = fitStyle(family, { weight: line.weight, italic: line.italic })

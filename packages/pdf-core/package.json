@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@margin/transform": "workspace:*",
+    "harfbuzzjs": "1.6.4",
     "mupdf": "^1.26.0"
   },
   "devDependencies": {

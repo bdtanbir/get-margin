@@ -1,3 +1,4 @@
+import { familyToWrite } from '@/lib/fonts'
 import { nanoid } from 'nanoid'
 import { resolveTokens, batesNumber, type StampObject, type EditObject } from '@margin/pdf-core'
 import type { PageState } from '@/stores/document'
@@ -71,7 +72,7 @@ export function buildStamps(
       z: nextZ(),
       locked: false,
       opacity: settings.opacity,
-      fontFamily: settings.fontFamily,
+      fontFamily: familyToWrite(text, settings.fontFamily),
       fontSize: settings.fontSize,
       // COPIED, not referenced. `settings` comes from a Vue ref, so its
       // nested array is a reactive Proxy -- and a Proxy cannot be

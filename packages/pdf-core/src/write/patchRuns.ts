@@ -1,5 +1,6 @@
 import type { Color, PatchSpan, TextPatchObject } from './types.js'
 import { weightOf } from './fonts.js'
+import { letters } from './shape.js'
 
 /**
  * One piece of a text patch with every style axis resolved: what the
@@ -48,16 +49,16 @@ export function patchRuns(
 }
 
 /**
- * Cut runs down to their first `count` code points, for the `truncate`
- * fit. Code points rather than UTF-16 units, so a character outside the
- * BMP is never split in half.
+ * Cut runs down to their first `count` letters (see shape.ts), for the
+ * `truncate` fit, so neither a joined Bangla letter nor a character outside
+ * the BMP is ever split.
  */
 export function truncateRuns(runs: readonly PatchRun[], count: number): PatchRun[] {
   const out: PatchRun[] = []
   let left = count
   for (const run of runs) {
     if (left <= 0) break
-    const chars = [...run.text]
+    const chars = letters(run.text)
     out.push(chars.length <= left ? run : { ...run, text: chars.slice(0, left).join('') })
     left -= chars.length
   }
@@ -79,7 +80,7 @@ export function runsAdvance(
   let chars = 0
   for (const run of runs) {
     width += measure(run, size * run.scale)
-    chars += [...run.text].length
+    chars += letters(run.text).length
   }
   return width + spacing * Math.max(0, chars - 1)
 }
@@ -159,7 +160,7 @@ export function layoutRuns(
   }
 
   const widthOf = (p: Piece): number =>
-    opts.measure(p.run, opts.size * p.run.scale) + opts.spacing * [...p.run.text].length
+    opts.measure(p.run, opts.size * p.run.scale) + opts.spacing * letters(p.run.text).length
 
   const lines: PatchRun[][] = []
   const room = (): number => (lines.length === 0 ? opts.width - opts.indent : opts.width)
@@ -193,7 +194,7 @@ export function layoutRuns(
       if (line.some((p) => !p.space)) flush()
       if (w <= room()) { line.push(piece); used = w; continue }
       // A word longer than a line: as many characters as fit, then the rest.
-      let rest = [...piece.run.text]
+      let rest = letters(piece.run.text)
       while (rest.length > 0) {
         let n = 1
         while (n < rest.length &&

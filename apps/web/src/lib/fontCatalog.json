@@ -333,6 +333,30 @@
       "italic": true
     },
     {
+      "family": "Noto Sans Bengali",
+      "base": "NotoSansBengali",
+      "query": "Noto+Sans+Bengali",
+      "subset": "bengali,latin,latin-ext",
+      "fallback": "sans-serif",
+      "weights": [
+        400,
+        700
+      ],
+      "italic": false
+    },
+    {
+      "family": "Noto Serif Bengali",
+      "base": "NotoSerifBengali",
+      "query": "Noto+Serif+Bengali",
+      "subset": "bengali,latin,latin-ext",
+      "fallback": "serif",
+      "weights": [
+        400,
+        700
+      ],
+      "italic": false
+    },
+    {
       "family": "Nunito",
       "base": "Nunito",
       "query": "Nunito",

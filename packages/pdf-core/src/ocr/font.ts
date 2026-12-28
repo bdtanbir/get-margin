@@ -5,11 +5,22 @@ import type * as mupdf from 'mupdf'
  * Arbitrary: each word is stretched to its own width when it is drawn.
  */
 export const GLYPH_WIDTH = 500
-/** The name Tesseract gives the same thing in the PDFs it writes itself. */
-export const OCR_FONT = 'GlyphLessFont'
-// Together exactly the size, which the text index relies on.
-const ASCENT = 800
-const DESCENT = -200
+/** How far text reaches above and below its baseline, in thousandths of the size. */
+export type Reach = { name: string; ascent: number; descent: number }
+/** Named as Tesseract names the same thing in the PDFs it writes itself. */
+export const LATIN: Reach = { name: 'GlyphLessFont', ascent: 800, descent: -200 }
+/**
+ * Bangla's signs stand above and hang below its letters: up to 1060 and 390,
+ * measured in the faces of this app, macOS and Windows. A redaction erases
+ * the picture inside a line's box, so a box they stick out of leaves them.
+ */
+export const BANGLA: Reach = { name: 'GlyphLessFontBangla', ascent: 1060, descent: -400 }
+
+/** How tall a font of ours is for its size; undefined for any other font. */
+export function ocrHeight(font: string): number | undefined {
+  const reach = [LATIN, BANGLA].find((r) => r.name === font)
+  return reach && (reach.ascent - reach.descent) / 1000
+}
 
 /**
  * A TrueType font with two empty glyphs, built here rather than shipped.
@@ -18,7 +29,7 @@ const DESCENT = -200
  * no program for a font substitutes one of its own and may measure the text
  * with that instead.
  */
-export function emptyTrueType(): Uint8Array {
+export function emptyTrueType({ ascent, descent } = LATIN): Uint8Array {
   const table = (size: number, fill: (v: DataView) => void): Uint8Array => {
     const bytes = new Uint8Array(size)
     fill(new DataView(bytes.buffer))
@@ -37,11 +48,11 @@ export function emptyTrueType(): Uint8Array {
     ['head', table(54, (v) => {
       v.setUint32(0, 0x00010000); v.setUint32(12, 0x5f0f3cf5)
       v.setUint16(18, 1000) // units per em
-      v.setInt16(38, DESCENT); v.setInt16(40, GLYPH_WIDTH); v.setInt16(42, ASCENT)
+      v.setInt16(38, descent); v.setInt16(40, GLYPH_WIDTH); v.setInt16(42, ascent)
       v.setUint16(46, 8)
     })],
     ['hhea', table(36, (v) => {
-      v.setUint32(0, 0x00010000); v.setInt16(4, ASCENT); v.setInt16(6, DESCENT)
+      v.setUint32(0, 0x00010000); v.setInt16(4, ascent); v.setInt16(6, descent)
       v.setUint16(10, GLYPH_WIDTH); v.setUint16(34, 1)
     })],
     ['hmtx', table(6, (v) => { v.setUint16(0, GLYPH_WIDTH) })],
@@ -92,15 +103,15 @@ end
  * draws none.
  *
  * Not one of the bundled faces, which can only write what they have glyphs
- * for -- none has Bangla, so Bangla text would silently be left out.
+ * for: text in a script none of them has would silently be left out.
  */
-export function addOcrFont(raw: mupdf.PDFDocument): mupdf.PDFObject {
-  const name = OCR_FONT
-  const program = raw.addStream(emptyTrueType(), {})
+export function addOcrFont(raw: mupdf.PDFDocument, reach = LATIN): mupdf.PDFObject {
+  const { name, ascent, descent } = reach
+  const program = raw.addStream(emptyTrueType(reach), {})
   const descriptor = raw.addObject({
     Type: raw.newName('FontDescriptor'), FontName: raw.newName(name), Flags: 5,
-    FontBBox: [0, DESCENT, GLYPH_WIDTH, ASCENT], ItalicAngle: 0,
-    Ascent: ASCENT, Descent: DESCENT, CapHeight: ASCENT, StemV: 80, FontFile2: program,
+    FontBBox: [0, descent, GLYPH_WIDTH, ascent], ItalicAngle: 0,
+    Ascent: ascent, Descent: descent, CapHeight: ascent, StemV: 80, FontFile2: program,
   })
   // Every code to glyph 1, the empty one that is not ".notdef".
   const map = new Uint8Array(65536 * 2)

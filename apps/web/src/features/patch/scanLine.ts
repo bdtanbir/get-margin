@@ -53,14 +53,14 @@ type Scanned = { hidden?: true | undefined; text: string; quads: readonly Quad[]
  * Why a scanned line cannot be edited, or '' if it can.
  *
  * Editing covers the picture and draws the words again. In a script none of
- * our fonts has, such as Bangla, they would come out as empty boxes. On a
+ * our fonts has, such as Arabic, they would come out as empty boxes. On a
  * tilted or sideways line the cover, which is a level box, would hide the
  * lines around it too.
  */
 export function whyNotRedrawn({ hidden, text, quads }: Scanned): string {
   if (!hidden) return ''
   const rest = ' You can still search, copy, highlight and redact it.'
-  if (!/^[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Common}\p{Script=Inherited}]*$/u.test(text)) {
+  if (!/^[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Bengali}\p{Script=Common}\p{Script=Inherited}]*$/u.test(text)) {
     return 'This scanned text is in a script the editor cannot write yet, so it cannot be changed.' + rest
   }
   const first = quads[0], last = quads[quads.length - 1]

@@ -1,4 +1,6 @@
 import * as mupdf from 'mupdf'
+import { glyphCount, withLetters, type LetterGlyph } from './letterFont.js'
+import { letters, needsShaping, shape, stretches } from './shape.js'
 
 /**
  * Font bytes by FACE key, not by family. See `faceKey`.
@@ -112,7 +114,8 @@ export function faceKey(family: string, style?: FaceStyle): string {
  * weight and every slope is a separate file, not a flag on this one.
  */
 export class FontRegistry {
-  #cache = new Map<string, { name: string; obj: mupdf.PDFObject; font: mupdf.Font }>()
+  #cache = new Map<string, RegisteredFont>()
+  #unfinished: Array<() => void> = []
   #raw: mupdf.PDFDocument
   #provider: FontProvider
 
@@ -122,7 +125,7 @@ export class FontRegistry {
   }
 
   /** `face` is a `faceKey`, not a bare family. */
-  resolve(face: string): { name: string; obj: mupdf.PDFObject; font: mupdf.Font } {
+  resolve(face: string): RegisteredFont {
     const hit = this.#cache.get(face)
     if (hit) return hit
     const bytes = this.#provider.get(face)
@@ -137,12 +140,106 @@ export class FontRegistry {
       )
     }
     const font = new mupdf.Font(face, bytes)
-    const obj = this.#raw.addFont(font)
-    const entry = { name: `F${this.#cache.size + 1}`, obj, font }
+    const name = `F${this.#cache.size + 1}`
+    let entry: RegisteredFont
+    if (font.encodeCharacter(BANGLA_KA) === 0) {
+      entry = { name, obj: this.#raw.addFont(font), font, show: (text) => pdfText(font, text) }
+    } else {
+      const made = new LetterFont(face, font, bytes)
+      const obj = this.#raw.addObject(this.#raw.newDictionary())
+      entry = { name, obj, font, show: (text) => made.show(text) }
+      this.#unfinished.push(() => made.finish(this.#raw, obj))
+    }
     this.#cache.set(face, entry)
     return entry
   }
+
+  /** Call once everything is drawn, and before the pages are read again. */
+  finish(): void {
+    for (const finish of this.#unfinished.splice(0)) finish()
+  }
 }
+
+export type RegisteredFont = {
+  name: string
+  obj: mupdf.PDFObject
+  font: mupdf.Font
+  /** The operand of `Tj` that draws `text`. */
+  show(text: string): string
+}
+
+const BANGLA_KA = 0x0995
+
+/**
+ * A font for Bangla. Its letters are made as they are asked for, each a
+ * glyph of its own (see letterFont.ts), so the font itself can only be
+ * embedded once everything is drawn.
+ */
+class LetterFont {
+  /** By number in the finished font: what each glyph says when copied. */
+  #said = new Map<number, string>()
+  #made = new Map<string, number>()
+  #letters: LetterGlyph[] = []
+  readonly #first: number
+  constructor(readonly face: string, readonly font: mupdf.Font, readonly bytes: Uint8Array) {
+    this.#first = glyphCount(bytes)
+  }
+
+  show(text: string): string {
+    let hex = ''
+    const put = (gid: number, said: string): void => {
+      this.#said.set(gid, said)
+      hex += gid.toString(16).padStart(4, '0')
+    }
+    for (const stretch of stretches(text)) {
+      if (stretch.shaped) {
+        for (const letter of shape(this.bytes, stretch.text).letters) {
+          // The text is part of what makes one: two spellings can look alike.
+          const key = JSON.stringify(letter)
+          let gid = this.#made.get(key)
+          if (gid === undefined) {
+            gid = this.#first + this.#letters.length
+            this.#letters.push(letter)
+            this.#made.set(key, gid)
+          }
+          put(gid, letter.text)
+        }
+      } else {
+        for (const ch of stretch.text) {
+          const gid = this.font.encodeCharacter(ch.codePointAt(0)!)
+          if (gid !== 0) put(gid, ch)
+        }
+      }
+    }
+    return `<${hex}>`
+  }
+
+  /** Fill in `obj`, which the pages already refer to. */
+  finish(raw: mupdf.PDFDocument, obj: mupdf.PDFObject): void {
+    const used = [...this.#said.keys()].filter((g) => g < this.#first)
+    const font = new mupdf.Font(this.face, withLetters(this.bytes, this.#letters, used))
+    raw.addFont(font).forEach((value, key) => obj.put(key, value))
+
+    const said = [...this.#said]
+    const blocks: string[] = []
+    for (let i = 0; i < said.length; i += 100) {
+      const block = said.slice(i, i + 100)
+      blocks.push(`${block.length} beginbfchar`,
+        ...block.map(([gid, text]) => `<${gid.toString(16).padStart(4, '0')}> <${utf16(text)}>`), 'endbfchar')
+    }
+    obj.put('ToUnicode', raw.addStream([
+      '/CIDInit /ProcSet findresource begin', '12 dict begin', 'begincmap',
+      '/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def',
+      '/CMapName /Adobe-Identity-UCS def', '/CMapType 2 def',
+      '1 begincodespacerange', '<0000> <ffff>', 'endcodespacerange',
+      ...blocks,
+      'endcmap', 'CMapName currentdict /CMap defineresource pop', 'end', 'end',
+    ].join('\n'), raw.newDictionary()))
+  }
+}
+
+const utf16 = (text: string): string =>
+  Array.from({ length: text.length }, (_, i) => text.charCodeAt(i).toString(16).padStart(4, '0')).join('')
 
 /**
  * Text measurement from MuPDF's own glyph advances.
@@ -176,17 +273,29 @@ export function createMeasurer(
       cache.set(face, font)
     }
     let total = 0
+    if (needsShaping(text) && font.encodeCharacter(BANGLA_KA) !== 0) {
+      const bytes = provider.get(face)!
+      for (const s of stretches(text)) {
+        if (s.shaped) {
+          const { letters, upem } = shape(bytes, s.text)
+          total += letters.reduce((sum, l) => sum + l.advance, 0) / upem
+        } else for (const ch of s.text) total += glyph(font, ch)
+      }
+      return total * size
+    }
     // Iterating the string (not indexing it) walks CODE POINTS, so a
     // character outside the BMP is measured once rather than as two halves
     // of a surrogate pair.
     // A character the font has no glyph for is not drawn (see `pdfText`),
     // so it takes no room either.
-    for (const ch of text) {
-      const gid = font.encodeCharacter(ch.codePointAt(0)!)
-      if (gid !== 0) total += font.advanceGlyph(gid)
-    }
+    for (const ch of text) total += glyph(font, ch)
     return total * size
   }
+}
+
+function glyph(font: mupdf.Font, ch: string): number {
+  const gid = font.encodeCharacter(ch.codePointAt(0)!)
+  return gid === 0 ? 0 : font.advanceGlyph(gid)
 }
 
 /**
@@ -200,8 +309,8 @@ export function createMeasurer(
  * same way (`spacedWidth` in apps/web/src/lib/fonts.ts), which is what
  * keeps a centred spaced line centred after export.
  *
- * Counted in code points, like `createMeasurer`, so a character outside
- * the BMP is one gap and not two.
+ * Counted in letters (see shape.ts), which outside Bangla are code points,
+ * so a character outside the BMP is one gap and not two.
  */
 export function spacedAdvance(
   measure: (text: string, face: string, size: number) => number,
@@ -210,7 +319,7 @@ export function spacedAdvance(
   size: number,
   spacing: number | undefined,
 ): number {
-  const gaps = Math.max(0, [...text].length - 1)
+  const gaps = Math.max(0, letters(text).length - 1)
   return measure(text, face, size) + (spacing ?? 0) * gaps
 }
 

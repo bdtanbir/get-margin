@@ -1477,10 +1477,18 @@ describe('editing a scanned line', () => {
     expect(patch!.fontFamily).toBe('Arimo')
   })
 
-  it('refuses a script it cannot write, and says so, rather than blank it out', async () => {
+  it('opens a Bangla line in a face that has Bangla', async () => {
     const edits = seed()
     vi.spyOn(useViewportStore(), 'bitmapFor').mockReturnValue(scanned())
     const w = mountEditor(scan('বার্ষিক সভা'), true)
+    await w.get('[data-patch-target="0"]').trigger('click')
+    expect(patches(edits)[0]).toMatchObject({ text: 'বার্ষিক সভা', fontFamily: 'Noto Sans Bengali' })
+  })
+
+  it('refuses a script it cannot write, and says so, rather than blank it out', async () => {
+    const edits = seed()
+    vi.spyOn(useViewportStore(), 'bitmapFor').mockReturnValue(scanned())
+    const w = mountEditor(scan('اجتماع سنوي'), true)
     await w.get('[data-patch-target="0"]').trigger('click')
     expect(patches(edits)).toHaveLength(0)
     expect(useDocumentStore().error).toMatch(/cannot be changed/)
