@@ -8,6 +8,7 @@ import type {
   Color, EditObject, PageQuadIndex, TextPatchObject,
 } from '@margin/pdf-core'
 import { blockLayout, isBoldWeight, patchRuns, runsAdvance, weightOf } from '@margin/pdf-core'
+import { useDocumentStore } from '@/stores/document'
 import { useEditsStore } from '@/stores/edits'
 import { useToolsStore } from '@/stores/tools'
 import { useViewportStore } from '@/stores/viewport'
@@ -25,6 +26,7 @@ import {
   buildLinePatch, buildParagraphPatch, lineBox, patchOnLine, plainColor,
 } from './linePatch'
 import { paragraphAt } from './paragraphs'
+import { asSeen, cannotRedraw, CANNOT_REDRAW } from './scanLine'
 import { lineTargetRect } from './editTargets'
 import {
   mergeRuns, readRuns, renderRuns, restyleRange, runsIn, selectOffsets, selectionOffsets,
@@ -39,6 +41,7 @@ const props = defineProps<{
   index: PageQuadIndex | undefined
 }>()
 
+const doc = useDocumentStore()
 const edits = useEditsStore()
 const tools = useToolsStore()
 const vp = useViewportStore()
@@ -670,14 +673,14 @@ function ensurePatch(lineIndex: number, chosen?: string): TextPatchObject | unde
   // The whole PARAGRAPH the line is in, so typed text wraps where the
   // document's own text wrapped -- never taking a line some other patch
   // already owns. See paragraphs.ts.
-  const para = paragraphAt(index, lineIndex, (i) => !!patchOn(i))
+  const para = paragraphAt(index, lineIndex, (i) => !!patchOn(i) || cannotRedraw(index.lines[i]))
   if (!para) return undefined
   const lead = index.lines[para.lines[0]!]!
   const fontFamily = chosen ?? familyForLine(lead.font)
   const bitmap = vp.bitmapFor(props.page.id)
   const object = buildParagraphPatch({
     pageId: props.page.id,
-    lines: para.lines.map((i) => index.lines[i]!),
+    lines: para.lines.map((i) => asSeen(index.lines[i]!, bitmap)),
     indexes: para.lines,
     box: para.box,
     width: para.width,
@@ -695,8 +698,14 @@ async function begin(lineIndex: number, chosen?: string): Promise<void> {
   // A line in a font we do not carry, never edited before: ask which of
   // ours to draw it in, rather than quietly turning it into Inter.
   const target = props.index?.lines[lineIndex]
+  if (cannotRedraw(target)) {
+    doc.error = CANNOT_REDRAW
+    return
+  }
+  // Not for a scan: its font is a stand-in with no letters to compare, and
+  // the inspector has every face for whoever wants another.
   if (
-    chosen === undefined && target && !patchOn(lineIndex) &&
+    chosen === undefined && target && !target.hidden && !patchOn(lineIndex) &&
     needsReplacementChoice(target.font)
   ) {
     asking.value = lineIndex

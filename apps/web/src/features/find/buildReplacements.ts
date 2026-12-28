@@ -1,6 +1,7 @@
 import { nanoid } from 'nanoid'
-import { hashText, type EditObject, type TextPatchObject } from '@margin/pdf-core'
+import { hashText, type Color, type EditObject, type TextPatchObject } from '@margin/pdf-core'
 import type { PageMatch } from '@/stores/find'
+import { cannotRedraw } from '@/features/patch/scanLine'
 import type { BackgroundSample } from '@/features/patch/sampleBackground'
 
 export type ReplacementContext = {
@@ -16,6 +17,8 @@ export type ReplacementContext = {
    * and broken across one.
    */
   patchOnLine: (pageId: string, lineIndex: number) => TextPatchObject | undefined
+  /** The colour a scanned line's letters have in the picture. */
+  inkFor?: (match: PageMatch) => Color
   fontFamily: string
   /** The family a line's own font is, when we carry it; `fontFamily` otherwise. */
   familyOf?: (font: string) => string
@@ -93,6 +96,10 @@ export function buildReplacements(
       skipped.push({ match, reason: 'that page is no longer in the document' })
       continue
     }
+    if (cannotRedraw({ hidden: match.hidden, text: match.lineText + replacement })) {
+      skipped.push({ match, reason: 'scanned text in this script cannot be redrawn' })
+      continue
+    }
     const key = `${match.page}:${match.lineIndex}`
     const list = byLine.get(key)
     if (list) list.push(match)
@@ -168,7 +175,7 @@ export function buildReplacements(
       // The line's own fill. Replace All used to blacken every match it
       // touched, which on a document with any grey or coloured text is a
       // change nobody asked for on every row it changed.
-      color: first.color,
+      color: (first.hidden && ctx.inkFor?.(first)) || first.color,
       background: sample?.color ?? [1, 1, 1],
       backgroundConfidence: sample?.confidence ?? 0,
       fit: 'shrink',

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import PatchEditor from '@/features/patch/PatchEditor.vue'
+import { useDocumentStore } from '@/stores/document'
 import { useEditsStore } from '@/stores/edits'
 import { useToolsStore } from '@/stores/tools'
 import { useViewportStore } from '@/stores/viewport'
@@ -1438,5 +1439,50 @@ describe('editing a paragraph', () => {
 
     expect(patches(edits)[0]!.text).toBe('first line\nsecond line')
     w.unmount()
+  })
+})
+
+describe('editing a scanned line', () => {
+  /** White paper with dark blue bars where the line's letters are. */
+  function scanned(): ReturnType<typeof flatBitmap> {
+    const bitmap = flatBitmap()
+    const xs = INDEX.lines[0]!.chars.flatMap((c) => [c.quad[0], c.quad[2]])
+    const ys = INDEX.lines[0]!.chars.flatMap((c) => [c.quad[1], c.quad[5]])
+    const { width, scale, rgba } = bitmap
+    for (let y = Math.ceil(Math.min(...ys) * scale); y < Math.max(...ys) * scale; y++) {
+      for (let x = Math.ceil(Math.min(...xs) * scale); x < Math.max(...xs) * scale; x++) {
+        if (x % 5 === 0) rgba.set([20, 30, 90, 255], (y * width + x) * 4)
+      }
+    }
+    return bitmap
+  }
+  const scan = (text?: string): PageQuadIndex => ({
+    lines: INDEX.lines.map((l) => ({ ...l, ...(text ? { text } : {}), font: 'GlyphLessFont', hidden: true as const })),
+  })
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    missingGlyphs.mockResolvedValue([])
+  })
+
+  it('opens without asking about a font, in the colour of the picture', async () => {
+    const edits = seed()
+    vi.spyOn(useViewportStore(), 'bitmapFor').mockReturnValue(scanned())
+    const w = mountEditor(scan(), true)
+    await w.get('[data-patch-target="0"]').trigger('click')
+    expect(w.find('[data-patch-input]').exists()).toBe(true)
+    const [patch] = patches(edits)
+    expect(patch!.color.map((v) => Math.round(v * 255))).toEqual([20, 30, 90])
+    expect(patch!.fontFamily).toBe('Arimo')
+  })
+
+  it('refuses a script it cannot write, and says so, rather than blank it out', async () => {
+    const edits = seed()
+    vi.spyOn(useViewportStore(), 'bitmapFor').mockReturnValue(scanned())
+    const w = mountEditor(scan('বার্ষিক সভা'), true)
+    await w.get('[data-patch-target="0"]').trigger('click')
+    expect(patches(edits)).toHaveLength(0)
+    expect(useDocumentStore().error).toMatch(/cannot be changed/)
   })
 })

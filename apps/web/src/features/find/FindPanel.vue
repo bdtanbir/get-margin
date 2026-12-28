@@ -8,6 +8,7 @@ import { useEditsStore } from '@/stores/edits'
 import { useViewportStore as useVp } from '@/stores/viewport'
 import { DEFAULT_FAMILY } from '@/lib/fonts'
 import { familyForLine } from '@/lib/fontMatch'
+import { sampleInk } from '@/features/patch/scanLine'
 import { sampleBackground } from '@/features/patch/sampleBackground'
 import { patchOnLine } from '@/features/patch/linePatch'
 import { buildReplacements } from './buildReplacements'
@@ -87,22 +88,22 @@ function pageIdFor(sourcePage: number): string | undefined {
  * bitmap -- so most replacements will report zero confidence, and the
  * summary says how many rather than pretending they were all sampled.
  */
+const boxOf = (match: PageMatch) => {
+  const xs = match.quads.flatMap((q) => [q[0], q[2], q[4], q[6]])
+  const ys = match.quads.flatMap((q) => [q[1], q[3], q[5], q[7]])
+  return {
+    x: Math.min(...xs), y: Math.min(...ys),
+    w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys),
+  }
+}
+
 function sampleFor(sourcePage: number, match: PageMatch) {
   const pageId = pageIdFor(sourcePage)
   if (!pageId) return undefined
   const bitmap = useVp().bitmapFor(pageId)
   if (!bitmap) return undefined
 
-  const xs = match.quads.flatMap((q) => [q[0], q[2], q[4], q[6]])
-  const ys = match.quads.flatMap((q) => [q[1], q[3], q[5], q[7]])
-  return sampleBackground(
-    bitmap,
-    {
-      x: Math.min(...xs), y: Math.min(...ys),
-      w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys),
-    },
-    bitmap.scale,
-  )
+  return sampleBackground(bitmap, boxOf(match), bitmap.scale)
 }
 
 function apply(matches: PageMatch[], label: string): void {
@@ -110,6 +111,10 @@ function apply(matches: PageMatch[], label: string): void {
   const plan = buildReplacements(matches, replacement.value, {
     pageIdFor,
     sampleFor,
+    inkFor: (match) => {
+      const pageId = pageIdFor(match.page)
+      return sampleInk(pageId ? useVp().bitmapFor(pageId) : undefined, boxOf(match))
+    },
     /**
      * Whether the user has already edited, styled or moved this line.
      *

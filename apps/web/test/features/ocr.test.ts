@@ -172,6 +172,16 @@ describe('toOcrPage', () => {
     expect(out.lines[0]!.words).toEqual([{ text: 'Hello', box: [0, 0, 10, 5], confidence: 95 }])
   })
 
+  it('takes the size from how wide the words are, not how tall the row is', () => {
+    // 40 px at 4 px a point is 10 pt across, for text 0.8 wide at size 1.
+    const size = (measure: (t: string) => number, text = 'Hello') =>
+      toOcrPage(result([word(text, 95)]), image, ['eng'], measure).lines[0]!.size
+    expect(size(() => 0.8)).toBeCloseTo(12.5)
+    // Nothing like the face it is measured with, or not one it can draw.
+    expect(size(() => 0.2)).toBe(10)
+    expect(size(() => 0.8, 'সভা')).toBe(10)
+  })
+
   it('leaves out a line that was all noise', () => {
     expect(toOcrPage(result([word('~', 20)]), image, ['eng']).lines).toEqual([])
   })

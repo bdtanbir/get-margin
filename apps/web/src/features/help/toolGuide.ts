@@ -104,12 +104,12 @@ export const TOOL_DOCS: Record<ToolId, ToolDoc> = {
   redact: {
     does: 'Permanently remove words from the exported file. Unlike Whiteout, what you redact is genuinely gone — not merely hidden.',
     how: 'Drag across the text you want removed.',
-    caution: 'Text only. It does not remove content from images or line art, so it will not take a face out of a photograph or a name out of a scanned page.',
+    caution: 'It works on words, not images, so it will not take a face out of a photograph. On a scanned page, use Recognize text first; redacting a word then removes that part of the picture too. Check the page for words the recognizer missed.',
   },
   patch: {
     does: 'Rewrite a line the document already says, keeping its font, its weight and the background behind it.',
     how: 'Click the line and it becomes a layer you can retype, or restyle from the inspector — font, weight, size and colour. Double-clicking a line under Select gets you here in one gesture, with the words already highlighted so typing replaces them.',
-    caution: 'This replaces existing wording. To add a new line that was never there, use Text.',
+    caution: 'This replaces existing wording. To add a new line that was never there, use Text. On a scanned page, use Recognize text first; the old words are then covered in the picture, so use Redact for anything secret.',
   },
   editImage: {
     does: 'Move or take out a picture, logo or barcode the document came with, matching the colour of the paper behind it.',

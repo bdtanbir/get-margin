@@ -90,6 +90,40 @@ export function invisibleCharTest(page: mupdf.Page): (origin: ArrayLike<number>)
 }
 
 /**
+ * Whether a glyph at a pen position is INVISIBLE text (render mode 3): the
+ * words of a scan, laid over their picture by OCR.
+ */
+export function hiddenTextTest(page: mupdf.Page): (origin: ArrayLike<number>) => boolean {
+  const cell = (v: number): number => Math.round(v * 10)
+  const at = new Set<string>()
+  const device = new mupdf.Device({
+    ignoreText: (text: mupdf.Text, ctm: mupdf.Matrix) => {
+      text.walk({
+        showGlyph(_font, trm) {
+          const m = mupdf.Matrix.concat(trm, ctm)
+          at.add(`${cell(m[4]!)},${cell(m[5]!)}`)
+        },
+      })
+    },
+  })
+  try {
+    page.run(device, mupdf.Matrix.identity)
+    device.close()
+  } catch {
+    // Nothing found means ordinary text, which is how it was always read.
+  } finally {
+    device.destroy()
+  }
+  if (at.size === 0) return () => false
+  return (origin) => {
+    const x = cell(origin[0] ?? 0), y = cell(origin[1] ?? 0)
+    // Its own cell or one beside it: rounding can fall either way.
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (at.has(`${x + i},${y + j}`)) return true
+    return false
+  }
+}
+
+/**
  * Indices of a line's characters to leave out of its text: the invisible
  * U+FFFD ones -- unless that is all of them, in which case none. A line is
  * never emptied, because the export addresses lines by position and an

@@ -79,7 +79,9 @@ export function missingGlyphsFor(
  * drawn in their place. Where that is not safe the line is covered by an
  * opaque box in the sampled background colour instead, which is how every
  * patch worked before: a box hides whatever it overlaps, and on a Turnitin
- * heading that sat on the logo it cut the logo in half.
+ * heading that sat on the logo it cut the logo in half. A line of a scan is
+ * always covered, because its letters are pixels; its invisible words are
+ * removed all the same.
  *
  * THE HASH GUARD IS THE POINT. A patch is addressed by where a line was
  * when the user edited it -- page, line index -- and extraction is not

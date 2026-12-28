@@ -99,14 +99,17 @@ const AIM = 0.5
  * box rather than one rectangle over the line -- so a neighbour is only
  * caught if its own glyphs sit on those very points.
  *
- * A line is LEFT IN PLACE (and the caller covers it the old way) when:
- * - one of its glyph centres falls inside another line's glyph box, so
- *   removing it could take part of the neighbour too -- lines set tighter
- *   than they are tall;
- * - any of its characters is invisible text (render mode 3). That is an
- *   OCR layer over a scanned image: the letters a reader sees are pixels,
- *   and removing the invisible copy would leave them showing under the
- *   replacement.
+ * A line is LEFT IN PLACE (and the caller covers it the old way) when one
+ * of its glyph centres falls inside another line's glyph box, so removing
+ * it could take part of the neighbour too -- lines set tighter than they
+ * are tall.
+ *
+ * INVISIBLE text (render mode 3) is taken off as well, but NOT reported as
+ * taken. It is the words of a scan: the letters a reader sees are pixels,
+ * so the caller still has to cover them -- and left in the file, the old
+ * words would go on being found by search and copy under the replacement.
+ * An invisible neighbour does not protect such a line: losing a character
+ * of it costs a search hit, keeping the line gives away what was replaced.
  *
  * Redaction also deletes link annotations it overlaps -- an edit is not
  * meant to unlink a URL -- so any annotation the page lost is put back.
@@ -186,20 +189,52 @@ export function removeLines(page: mupdf.PDFPage, lines: PageLine[], targets: Ite
     return [...aims, ...(extraAims.get(i) ?? [])]
   }
 
-  const others: Array<[number, number, number, number]> = []
+  const unseen = (g: PageLine['glyphs'][number]): boolean =>
+    invisible.some(([x, y]) => near(x, y, g.origin[0]!, g.origin[1]!))
+  const others: Array<{ box: [number, number, number, number]; hidden: boolean }> = []
   lines.forEach((line, i) => {
-    if (!wanted.has(i)) for (const g of line.glyphs) others.push(boxOf(g.quad))
+    if (!wanted.has(i)) for (const g of line.glyphs) others.push({ box: boxOf(g.quad), hidden: unseen(g) })
   })
 
+  const clear = ([cx, cy]: [number, number], ignoreHidden: boolean): boolean =>
+    !others.some(({ box: [x0, y0, x1, y1], hidden }) =>
+      !(ignoreHidden && hidden) && cx + AIM > x0 && cx - AIM < x1 && cy + AIM > y0 && cy - AIM < y1)
+
+  /**
+   * Where to aim at an invisible line, or undefined if it cannot be done.
+   * Any part of a character's box will do, so where printed text lies over
+   * its middle the aim moves up or down to a part that is free.
+   */
+  const aimsAtHidden = (i: number): Array<[number, number]> | undefined => {
+    const aims: Array<[number, number]> = []
+    for (const { quad: q } of lines[i]!.glyphs) {
+      const at = [0.5, 0.35, 0.65, 0.2, 0.8]
+        .map((t): [number, number] => [
+          ((q[0]! + q[2]!) * (1 - t) + (q[4]! + q[6]!) * t) / 2,
+          ((q[1]! + q[3]!) * (1 - t) + (q[5]! + q[7]!) * t) / 2,
+        ])
+        .find((p) => clear(p, true))
+      if (!at) return undefined
+      aims.push(at)
+    }
+    return aims
+  }
+
+  /** Where to aim to take each line off, and which lines leave nothing to cover. */
+  const taking = new Map<number, Array<[number, number]>>()
   const removable = new Set<number>()
   for (const i of wanted) {
-    const line = lines[i]!
-    const clear = aimsFor(i).every(([cx, cy]) => !others.some(([x0, y0, x1, y1]) =>
-      cx + AIM > x0 && cx - AIM < x1 && cy + AIM > y0 && cy - AIM < y1))
-    const shown = line.glyphs.every((g) => !invisible.some(([x, y]) => near(x, y, g.origin[0]!, g.origin[1]!)))
-    if (clear && shown) removable.add(i)
+    const hidden = lines[i]!.glyphs.some(unseen)
+    const aims = aimsFor(i)
+    if (aims.every((p) => clear(p, hidden))) {
+      taking.set(i, aims)
+      if (!hidden) removable.add(i)
+    } else if (hidden) {
+      const other = aimsAtHidden(i)
+      if (other) taking.set(i, other)
+    }
   }
-  if (removable.size === 0) return removable
+  if (taking.size === 0) return removable
 
   const pageObj = page.getObject()
   const annotsBefore: mupdf.PDFObject[] = []
@@ -207,8 +242,8 @@ export function removeLines(page: mupdf.PDFPage, lines: PageLine[], targets: Ite
   if (list.isArray()) for (let i = 0; i < list.length; i++) annotsBefore.push(list.get(i))
 
   try {
-    for (const i of removable) {
-      for (const [cx, cy] of aimsFor(i)) {
+    for (const aims of taking.values()) {
+      for (const [cx, cy] of aims) {
         page.createAnnotation('Redact').setRect([cx - AIM, cy - AIM, cx + AIM, cy + AIM])
       }
     }

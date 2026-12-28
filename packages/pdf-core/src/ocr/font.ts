@@ -5,6 +5,9 @@ import type * as mupdf from 'mupdf'
  * Arbitrary: each word is stretched to its own width when it is drawn.
  */
 export const GLYPH_WIDTH = 500
+/** The name Tesseract gives the same thing in the PDFs it writes itself. */
+export const OCR_FONT = 'GlyphLessFont'
+// Together exactly the size, which the text index relies on.
 const ASCENT = 800
 const DESCENT = -200
 
@@ -92,7 +95,7 @@ end
  * for -- none has Bangla, so Bangla text would silently be left out.
  */
 export function addOcrFont(raw: mupdf.PDFDocument): mupdf.PDFObject {
-  const name = 'GlyphLessFont'
+  const name = OCR_FONT
   const program = raw.addStream(emptyTrueType(), {})
   const descriptor = raw.addObject({
     Type: raw.newName('FontDescriptor'), FontName: raw.newName(name), Flags: 5,

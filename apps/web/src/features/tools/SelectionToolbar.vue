@@ -19,6 +19,7 @@ import { sampleBackground } from '@/features/patch/sampleBackground'
 import {
   buildLinePatch, documentStyle, isPristine, lineBox, patchOnLine, stripAxes,
 } from '@/features/patch/linePatch'
+import { asSeen, cannotRedraw } from '@/features/patch/scanLine'
 import { deleteOpFor } from '@/features/patch/patchDelete'
 import type {
   LineRun, LinkObject, MarkupObject, RedactionObject, EditObject,
@@ -329,7 +330,9 @@ const touchedLines = computed<Array<{ index: number; line: LineRun; start: numbe
     const start = i === r.from.line ? r.from.char : 0
     // The range's `to` is the last selected character, inclusive.
     const end = i === r.to.line ? r.to.char + 1 : line.chars.length
-    out.push({ index: i, line, start, end: Math.min(end, line.chars.length) })
+    out.push({
+      index: i, line: asSeen(line, vp.bitmapFor(props.page.id)), start, end: Math.min(end, line.chars.length),
+    })
   }
   return out
 })
@@ -523,7 +526,9 @@ function restyleSelection(
  * each cover the other and the second silently discards the first -- see
  * `patchOnLine`.
  */
-const movableLine = computed(() => (touchedLines.value.length === 1 ? touchedLines.value[0] : undefined))
+/** Bold, Italic and Move all draw the line again, which some scans do not allow. */
+const redrawable = computed(() => !touchedLines.value.some(({ line }) => cannotRedraw(line)))
+const movableLine = computed(() => (redrawable.value && touchedLines.value.length === 1 ? touchedLines.value[0] : undefined))
 
 function moveLine(): void {
   const target = movableLine.value
@@ -597,6 +602,7 @@ function toggleLock(): void {
       Bold and Italic act on the SELECTED characters -- see touchedLines.
     -->
     <IconButton
+      v-if="redrawable"
       size="sm"
       label="Bold"
       data-style-bold
@@ -606,6 +612,7 @@ function toggleLock(): void {
       <Bold :size="16" :stroke-width="1.5" />
     </IconButton>
     <IconButton
+      v-if="redrawable"
       size="sm"
       label="Italic"
       data-style-italic
@@ -614,7 +621,7 @@ function toggleLock(): void {
     >
       <Italic :size="16" :stroke-width="1.5" />
     </IconButton>
-    <span class="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
+    <span v-if="redrawable" class="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
     <IconButton size="sm" label="Highlight" @click="markup('highlight')">
       <Highlighter :size="16" :stroke-width="1.5" />
     </IconButton>

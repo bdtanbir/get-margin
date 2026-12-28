@@ -44,6 +44,8 @@ export type Match = {
    * shows a zero for and the overlay draws at the wrong height.
    */
   size: number
+  /** The line is a scan's invisible text. See `LineRun.hidden`. */
+  hidden?: true
   baseline: number
   /** The colour the line is filled with. See `LineRun.color`. */
   color: Color
@@ -172,6 +174,7 @@ export function findInPage(
           weight: line.weight,
           italic: line.italic,
           size: line.size,
+          ...(line.hidden ? { hidden: true as const } : {}),
           baseline: line.baseline,
           color: line.color,
           quads: line.chars.slice(start, end).map((c) => c.quad),

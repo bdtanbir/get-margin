@@ -2,7 +2,8 @@ import { saneQuad } from './saneQuad.js'
 import type { PdfDocument } from '../engine.js'
 import type { Color } from '../write/types.js'
 import { detectWeight, pageFontFacts } from './fontWeights.js'
-import { hiddenIndices, invisibleCharTest } from './invisible.js'
+import { OCR_FONT } from '../ocr/font.js'
+import { hiddenIndices, hiddenTextTest, invisibleCharTest } from './invisible.js'
 
 /** 8 numbers: the four corners of one character's box, in MuPDF page space. */
 export type Quad = [number, number, number, number, number, number, number, number]
@@ -88,6 +89,12 @@ export type LineRun = {
    * before it looks at geometry (paragraphs.ts).
    */
   block?: number
+  /**
+   * Set when the line is invisible text over a picture, as OCR writes it.
+   * Its `color` and weight then say nothing about what the reader sees, and
+   * it has no `spans`.
+   */
+  hidden?: true
 }
 
 /** One single-style piece of a `LineRun`. */
@@ -207,6 +214,7 @@ export function buildQuadIndex(doc: PdfDocument, pageIndex: number): PageQuadInd
     const faceOf = new Map<string, { weight: number; italic: boolean }>()
     /** Which U+FFFD characters draw nothing. See invisible.ts. */
     const invisible = invisibleCharTest(page)
+    const isHiddenText = hiddenTextTest(page)
 
     let block = -1
     text.walk({
@@ -299,6 +307,15 @@ export function buildQuadIndex(doc: PdfDocument, pageIndex: number): PageQuadInd
               spans.push({ text: g.char, ...p })
             }
           })
+          // OCR stretches each word sideways to fit the picture, and MuPDF
+          // reports a stretched glyph as a bigger one. So its pieces say
+          // nothing, and where the font is the usual empty one -- exactly
+          // as tall as its size -- the size is read off the height.
+          const isHidden = glyphs.every((g) => isHiddenText(g.origin))
+          if (isHidden && font === OCR_FONT) {
+            const tall = chars.map(({ quad: q }) => Math.hypot(q[4] - q[0], q[5] - q[1])).sort((a, b) => a - b)
+            size = tall[tall.length >> 1] || size
+          }
           lines.push({
             bbox,
             text: chars.map((c) => c.char).join(''),
@@ -309,8 +326,8 @@ export function buildQuadIndex(doc: PdfDocument, pageIndex: number): PageQuadInd
             size,
             baseline,
             chars,
-            spans,
             block: Math.max(0, block),
+            ...(isHidden ? { hidden: true as const } : { spans }),
           })
         }
         bbox = undefined

@@ -21,10 +21,92 @@ import { withPage } from '../session.js'
  * test/write/redact-independent.test.ts re-runs that check on every commit
  * rather than leaving it as a one-time result.
  *
- * Text only. `applyRedactions`'s image and line-art paths are unexercised
- * (2.4), and a redaction that silently fails to remove a face from a
- * photograph is precisely the failure this feature exists to prevent.
+ * PICTURES TOO, because the words of a scan are pixels. MuPDF rewrites the
+ * pixels of an image the page draws, in every format scanners use
+ * (redact-images.test.ts), but not those of an image drawn some other way:
+ * by a pattern, as a soft mask, inside a stamp. There the black box would be
+ * drawn over a picture that still shows the words to anyone who extracts it.
+ * So the result is LOOKED AT, and refused if anything is left.
  */
+export class RedactionRefused extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'RedactionRefused'
+  }
+}
+
+/** How far two pixels may differ and still be one flat colour. */
+const FLAT = 8
+
+/** Whether any picture on the page still has something to see inside a quad. */
+function pictureLeftUnder(page: mupdf.PDFPage, quads: number[][]): boolean {
+  let found = false
+
+  const look = (image: mupdf.Image, ctm: mupdf.Matrix): void => {
+    if (found) return
+    const [a, b, c, d, e, f] = ctm as unknown as [number, number, number, number, number, number]
+    const det = a * d - b * c
+    if (Math.abs(det) < 1e-9) return
+    /** Page space to the image's unit square: (0, 0) its top left pixel. */
+    const unit = (x: number, y: number): [number, number] =>
+      [(d * (x - e) - c * (y - f)) / det, (a * (y - f) - b * (x - e)) / det]
+    const areas = quads
+      // MuPDF's order is upper left, upper right, lower left, lower right.
+      .map((q) => [0, 2, 4, 6].map((i) => unit(q[i]!, q[i + 1]!)))
+      .filter((q) => Math.max(...q.map((p) => p[0])) > 0 && Math.min(...q.map((p) => p[0])) < 1 &&
+        Math.max(...q.map((p) => p[1])) > 0 && Math.min(...q.map((p) => p[1])) < 1)
+    if (areas.length === 0) return
+
+    const pixmap = image.toPixmap()
+    try {
+      const w = pixmap.getWidth(), h = pixmap.getHeight()
+      const n = pixmap.getNumberOfComponents(), stride = pixmap.getStride()
+      const px = pixmap.getPixels()
+      for (const area of areas) {
+        const [ul, ur, ll, lr] = area.map(([x, y]) => [x * w, y * h]) as [number[], number[], number[], number[]]
+        const wide = Math.ceil(Math.hypot(ur[0]! - ul[0]!, ur[1]! - ul[1]!))
+        const tall = Math.ceil(Math.hypot(ll[0]! - ul[0]!, ll[1]! - ul[1]!))
+        const lo = new Array<number>(n).fill(255), hi = new Array<number>(n).fill(0)
+        // Two pixels in from the edge, which the redaction may round either way.
+        for (let j = 2; j <= tall - 2; j++) {
+          for (let i = 2; i <= wide - 2; i++) {
+            const s = i / wide, t = j / tall
+            const x = Math.floor((1 - t) * ((1 - s) * ul[0]! + s * ur[0]!) + t * ((1 - s) * ll[0]! + s * lr[0]!))
+            const y = Math.floor((1 - t) * ((1 - s) * ul[1]! + s * ur[1]!) + t * ((1 - s) * ll[1]! + s * lr[1]!))
+            if (x < 0 || y < 0 || x >= w || y >= h) continue
+            for (let k = 0; k < n; k++) {
+              const v = px[y * stride + x * n + k]!
+              if (v < lo[k]!) lo[k] = v
+              if (v > hi[k]!) hi[k] = v
+            }
+          }
+        }
+        if (hi.some((v, k) => v - lo[k]! > FLAT)) { found = true; return }
+      }
+    } finally {
+      pixmap.destroy()
+    }
+  }
+  const lookAtBoth = (image: mupdf.Image, ctm: mupdf.Matrix): void => {
+    look(image, ctm)
+    const mask = image.getMask()
+    if (mask) look(mask, ctm)
+  }
+
+  const device = new mupdf.Device({
+    fillImage: lookAtBoth,
+    fillImageMask: lookAtBoth,
+    clipImageMask: lookAtBoth,
+  })
+  try {
+    page.run(device, mupdf.Matrix.identity)
+    device.close()
+  } finally {
+    device.destroy()
+  }
+  return found
+}
+
 export function applyRedactions(raw: mupdf.PDFDocument, editDoc: EditDocument): void {
   const byPage = new Map<string, RedactionObject[]>()
   for (const object of Object.values(editDoc.objects)) {
@@ -58,6 +140,19 @@ export function applyRedactions(raw: mupdf.PDFDocument, editDoc: EditDocument): 
       // default is true and "no mark" is an explicit choice.
       const blackBoxes = redactions.some((r) => r.blackBox)
       page.applyRedactions(blackBoxes)
+
+      // Copies of the page kept beside it: a small picture of the whole
+      // page, and the private data of the program that made it.
+      const pageObj = page.getObject()
+      pageObj.delete('Thumb')
+      pageObj.delete('PieceInfo')
+
+      if (pictureLeftUnder(page, redactions.flatMap((r) => r.quads as unknown as number[][]))) {
+        throw new RedactionRefused(
+          `Page ${index + 1} holds a picture in a form that cannot be redacted safely, so ` +
+          'nothing was saved. Remove the redaction from that page, or the page itself.',
+        )
+      }
     })
   })
 }

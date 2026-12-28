@@ -101,7 +101,7 @@ export const TOOL_PAGES: ToolPage[] = [
       freeFaq('edit a PDF'),
       { q: 'Can I change text that is already in the PDF?', a: 'Yes. The Edit text tool rewrites a line in place and keeps its original font where the file allows it. To add a new line that was never there, use the Text tool instead.' },
       PRIVACY_FAQ,
-      { q: 'Does it work on scanned PDFs?', a: 'A scanned page is a picture, so there is no text to rewrite. You can still add text, whiteout, shapes and a signature on top of it.' },
+      { q: 'Does it work on scanned PDFs?', a: 'Yes, for English and other Latin-script text. Choose Recognize text first: it reads the words in the picture on your own device. You can then search, copy and rewrite them. Bangla scans can be read, searched and copied, but not rewritten yet.' },
     ],
     related: ['sign-pdf', 'annotate-pdf', 'redact-pdf', 'fill-pdf-form', 'compress-pdf'],
     priority: 0.9,
@@ -392,7 +392,7 @@ export const TOOL_PAGES: ToolPage[] = [
     description: 'Redact PDFs online for free. Permanently remove names, numbers and other sensitive text, not just cover them up. No signup, no watermark, files never uploaded.',
     blurb: 'Permanently remove sensitive text, not just cover it.',
     intro: 'Black boxes drawn over text often hide nothing — the words are still in the file. Real redaction removes them.',
-    about: 'Drag across the text you want gone and it is marked for redaction. When you download, those words are deleted from the PDF itself, so they cannot be copied, searched or extracted from the new file. Redaction works on text; it does not remove content from images or scanned pages, and the tool tells you so rather than giving false confidence.',
+    about: 'Drag across the text you want gone and it is marked for redaction. When you download, those words are deleted from the PDF itself, so they cannot be copied, searched or extracted from the new file. On a scanned page, choose Recognize text first; redacting a word then erases that part of the scan as well. Redaction works on words, so it does not remove faces or other parts of a photograph.',
     tip: 'Tip: before sending a redacted file, open the downloaded copy and use your reader’s search to look for a name or number you removed. Finding nothing confirms the text is really gone.',
     steps: [
       'Choose the PDF containing sensitive information.',
@@ -402,7 +402,7 @@ export const TOOL_PAGES: ToolPage[] = [
     ],
     faq: [
       freeFaq('redact a PDF'),
-      { q: 'Is the redacted text really gone?', a: 'Yes, for text. It is removed from the exported file, not covered. Images and scanned pages are not changed by redaction, so check those separately.' },
+      { q: 'Is the redacted text really gone?', a: 'Yes. The words are removed from the exported file, not covered. On a scanned page that was read with Recognize text, the same part of the picture is erased too. Text recognition can miss words, so check every scanned page yourself.' },
       PRIVACY_FAQ,
       { q: 'What is the difference between redact and whiteout?', a: 'Whiteout only covers content with a block, and the text underneath stays in the file. Redact removes the text itself.' },
     ],

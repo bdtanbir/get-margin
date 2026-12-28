@@ -1,5 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { buildQuadIndex, PdfDocument } from '@margin/pdf-core'
 
 /** Two scanned pages, one English and one Bangla, with no text in the file. */
 const SCAN = fileURLToPath(new URL('./fixtures/scan.pdf', import.meta.url))
@@ -61,6 +63,41 @@ test('a scan is read on the device, and its text can be copied and found', async
   await expect(page.getByRole('button', { name: 'Edit line 1', exact: true }).first()).toBeVisible()
   await page.locator('[data-undo]').click()
   await expect(page.getByRole('button', { name: /^Edit line/ })).toHaveCount(0)
+})
+
+test('a scan can be edited and redacted, and neither leaves the old words in the file', async ({ page }) => {
+  await open(page, SCAN)
+  await page.locator('[data-ocr-offer]').click()
+  await page.locator('[data-ocr-start]').click()
+  await expect(page.locator('[data-ocr-result]')).toContainText('Text found', { timeout: 45_000 })
+  await page.locator('[data-ocr-done]').click()
+
+  // The heading is retyped...
+  await page.getByRole('button', { name: 'Edit text' }).first().click()
+  await page.getByRole('button', { name: 'Edit line 1', exact: true }).first().click()
+  await expect(page.locator('[data-patch-input]')).toHaveText('Notice of Annual Meeting')
+  await page.keyboard.type('Yearly Gathering')
+  await page.keyboard.press('Control+Enter')
+
+  // ...and the first line under it redacted, end to end.
+  await page.getByRole('button', { name: 'Redact' }).first().click()
+  const box = (await page.getByRole('img', { name: 'Page 1' }).boundingBox())!
+  const at = (x: number, y: number): [number, number] => [box.x + (box.width * x) / 595, box.y + (box.height * y) / 842]
+  await page.mouse.move(...at(58, 127))
+  await page.mouse.down()
+  await page.mouse.move(...at(533, 127), { steps: 8 })
+  await page.mouse.up()
+  await page.locator('[data-redact]').click()
+
+  const waiting = page.waitForEvent('download')
+  await page.getByRole('button', { name: /download/i }).first().click()
+  const doc = PdfDocument.open(new Uint8Array(readFileSync(await (await waiting).path())))
+  const text = buildQuadIndex(doc, 0).lines.map((l) => l.text).join('\n')
+  doc.close()
+  expect(text).toContain('Yearly Gathering')
+  expect(text).not.toMatch(/Notice|Annual Meeting/)
+  expect(text).not.toMatch(/14 March|main hall/)
+  expect(text).toContain('membership card')
 })
 
 test('says so when the engine cannot be downloaded', async ({ page, context }) => {

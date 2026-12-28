@@ -189,6 +189,9 @@ searchable in Chrome and Preview.
 
 ### Phase 2: edit, highlight and redact scans
 
+**Built, waiting for review.** Results: `docs/findings/30-ocr-phase-2.md`. An edit covers the old
+pixels, only a redaction erases them. Redacted colour scans grow a lot; that moves to Phase 3.
+
 - Fix the leftover-text bug from §4, for single lines, paragraphs and find and replace
 - Match text size and ink colour to the scan; warn when the paper behind is uneven
 - Redaction: test JPEG, PNG, JPEG 2000, CCITT and JBIG2 scans by extracting the image from the output

@@ -1,10 +1,15 @@
 import type { OcrImage, OcrPage } from '@margin/pdf-core'
 import { OCR_ENGINE_VERSION, type OcrLanguage } from './languages'
+import { loadFont, measureText } from '@/lib/fonts'
+import { familyForLine } from '@/lib/fontMatch'
 import { toOcrPage } from './toOcrPage'
 
 /** Most pages take a second or two. This is a page that will never finish. */
 const PAGE_TIMEOUT_MS = 90_000
 const START_TIMEOUT_MS = 120_000
+
+/** The face a scanned line is redrawn in, by the name its text goes by. */
+const FACE = familyForLine('GlyphLessFont')
 
 export type OcrEngine = {
   /** Rejects if the page cannot be read in time; the engine is then unusable. */
@@ -63,6 +68,8 @@ export async function startOcrEngine(languages: OcrLanguage[], signal: AbortSign
     }
   }
 
+  // Before anything is measured with it. Without it a page still reads.
+  await loadFont(FACE).catch(() => {})
   const worker = await within(starting, START_TIMEOUT_MS, 'The text recognizer took too long to load.')
   return {
     async read(image, progress) {
@@ -71,7 +78,7 @@ export async function startOcrEngine(languages: OcrLanguage[], signal: AbortSign
       const { data } = await within(
         worker.recognize(picture, {}, { text: false, blocks: true }), PAGE_TIMEOUT_MS, 'This page took too long to read.',
       )
-      return toOcrPage(data, image, languages)
+      return toOcrPage(data, image, languages, (text) => measureText(text, FACE, 100) / 100)
     },
     close() {
       signal.removeEventListener('abort', stop)

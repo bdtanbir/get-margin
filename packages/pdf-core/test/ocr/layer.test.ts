@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import * as mupdf from 'mupdf'
 import { generateFixtures, fixturePath, type FixtureName } from '../fixtures/index.js'
 import {
-  PdfDocument, buildQuadIndex, emptyEditDocument, evenLighting, findInPage, nativeCharCount,
+  PdfDocument, buildQuadIndex, emptyEditDocument, evenLighting, findInPage, hashText, nativeCharCount,
   ocrImage, ocrKey, renderPage, replay, type EditDocument, type OcrPage,
 } from '../../src/index.js'
 
@@ -193,5 +193,51 @@ describe('evenLighting', () => {
       expect(out[401 * w + x]).toBeLessThan(100)
       expect(out[420 * w + x]).toBeGreaterThan(200)
     }
+  })
+})
+
+describe('editing a scanned page', () => {
+  it.each<[string, number | undefined]>([
+    ['one line', undefined],
+    ['a paragraph', 1],
+  ])('leaves none of the old words in the file: %s', (_what, second) => {
+    const sources = new Map([['src-0', bytes('simple-text')]])
+    const base: EditDocument = {
+      ...emptyEditDocument(),
+      sources: { 'src-0': { hash: '', name: 'a.pdf' } },
+      pageOrder: ['p0'],
+      pages: { p0: { sourceIndex: 0, sourceId: 'src-0', rotation: 0, cropBox: null } },
+      ocr: { [ocrKey('src-0', 0)]: LAYER },
+    }
+    const read = (pdf: Uint8Array) => {
+      const d = PdfDocument.open(pdf)
+      try { return buildQuadIndex(d, 0).lines } finally { d.close() }
+    }
+    const lines = read(replay(sources, base))
+    const at = lines.findIndex((l) => l.text === 'Quarterly report')
+    expect(lines[at]!.hidden).toBe(true)
+    // Whatever each word was stretched by to fit.
+    expect(lines[at]!.size).toBeCloseTo(14, 1)
+    expect(lines[at]!.spans).toBeUndefined()
+    const own = (i: number) => (
+      { lineIndex: i, originalHash: hashText(lines[i]!.text), originalText: lines[i]!.text })
+    const inter = new Uint8Array(readFileSync(
+      new URL('../../../../apps/web/public/fonts/Inter-400.ttf', import.meta.url)))
+    const out = replay(sources, {
+      ...base,
+      objects: {
+        e: {
+          id: 'e', pageId: 'p0', kind: 'textPatch', ...own(at), text: 'Yearly summary', fontFamily: 'Inter',
+          fontSize: 14, color: [0, 0, 0], background: [1, 1, 1], backgroundConfidence: 1, fit: 'overflow',
+          rect: { x: 40, y: 88, w: 110, h: 14 }, rotation: 0, z: 1, locked: false, opacity: 1,
+          ...(second ? { paragraph: { lines: [own(at + second)], width: 0, leading: 1.2, indent: 0 } } : {}),
+        },
+      },
+      nextZ: 2,
+    }, { fonts: new Map([['Inter', inter]]) })
+    const text = read(out).map((l) => l.text).join('\n')
+    expect(text).toContain('Yearly summary')
+    expect(text).not.toMatch(/Quarterly|report/)
+    expect(text.includes('বার্ষিক')).toBe(!second)
   })
 })

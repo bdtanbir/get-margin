@@ -113,11 +113,42 @@ describe('removeLines', () => {
     expect(doc.loadPage(0).getLinks().map((l) => l.getURI())).toEqual(['https://example.com'])
   })
 
-  it('leaves invisible (OCR) text, whose visible letters are part of an image', () => {
-    const bytes = pdf(`BT 3 Tr /F1 12 Tf 20 150 Td <${hex('Scanned words')}> Tj ET`)
+  it('takes invisible (OCR) text, but says it must still be covered', () => {
+    // The letters a reader sees are pixels, so the caller has to hide them;
+    // the words must not stay behind for search and copy to find.
+    const bytes = pdf([
+      `BT 3 Tr /F1 12 Tf 20 150 Td <${hex('Scanned words')}> Tj ET`,
+      `BT 3 Tr /F1 12 Tf 20 120 Td <${hex('Other words')}> Tj ET`,
+    ].join('\n'))
     const { out, removed } = remove(bytes, (t) => t.startsWith('Scanned'))
     expect(removed).toBe(0)
-    expect(texts(out)).toEqual(['Scanned words'])
+    expect(texts(out)).toEqual(['Other words'])
+  })
+
+  it('takes a scanned line even where its box runs into the next', () => {
+    const bytes = pdf([
+      `BT 3 Tr /F1 12 Tf 20 150 Td <${hex('Above')}> Tj ET`,
+      `BT 3 Tr /F1 12 Tf 20 144 Td <${hex('Squeezed')}> Tj ET`,
+    ].join('\n'))
+    const { out } = remove(bytes, (t) => t.startsWith('Squeezed'))
+    expect(texts(out).join(' ')).not.toContain('Squeezed')
+  })
+
+  it('leaves a scanned line that printed text sits on, rather than take that too', () => {
+    const bytes = pdf([
+      `BT /F1 12 Tf 20 150 Td <${hex('Printed')}> Tj ET`,
+      `BT 3 Tr /F1 12 Tf 20 149 Td <${hex('Hidden')}> Tj ET`,
+    ].join('\n'))
+    const { out } = remove(bytes, (t) => t.startsWith('Hidden'))
+    expect(texts(out).join(' ')).toContain('Printed')
+  })
+
+  it('marks scanned lines, and only those, as hidden', () => {
+    const d = PdfDocument.open(pdf([
+      `BT /F1 12 Tf 20 150 Td <${hex('Printed')}> Tj ET`,
+      `BT 3 Tr /F1 12 Tf 20 120 Td <${hex('Scanned')}> Tj ET`,
+    ].join('\n')))
+    try { expect(buildQuadIndex(d, 0).lines.map((l) => l.hidden)).toEqual([undefined, true]) } finally { d.close() }
   })
 
   it('leaves a line set so tight that removing it would take its neighbours', () => {

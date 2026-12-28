@@ -148,6 +148,21 @@ describe('buildReplacements over a line that is already patched', () => {
   })
 })
 
+describe('buildReplacements on a scan', () => {
+  it('writes in the colour of the letters in the picture', () => {
+    const inkFor = (): [number, number, number] => [0.2, 0.1, 0.4]
+    expect(buildReplacements([match({ hidden: true })], 'a', ctx({ inkFor })).patches[0]!.color).toEqual([0.2, 0.1, 0.4])
+    // Printed text has a colour of its own.
+    expect(buildReplacements([match()], 'a', ctx({ inkFor })).patches[0]!.color).toEqual(match().color)
+  })
+
+  it('skips a scanned line in a script no font of ours has', () => {
+    const plan = buildReplacements([match({ hidden: true, lineText: 'বার্ষিক সভা' })], 'a', ctx())
+    expect(plan.patches).toEqual([])
+    expect(plan.skipped).toHaveLength(1)
+  })
+})
+
 describe('buildReplacements', () => {
   it('draws the patch in the family the line is already set in, when we carry it', () => {
     const familyOf = familyForFont
