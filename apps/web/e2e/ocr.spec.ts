@@ -190,6 +190,20 @@ test('what is in a ruled table is read, not taken for a drawing', async ({ page 
   await expect(page.locator('[contenteditable="true"]')).toHaveText('4,050.00')
 })
 
+test('Bangla numbers are not taken for English ones when both languages are read', async ({ page }) => {
+  await open(page, fileURLToPath(new URL('./fixtures/scan-bangla-numbers.pdf', import.meta.url)))
+  await page.locator('[data-ocr-offer]').click()
+  await page.locator('[data-ocr-lang="eng"]').check()
+  await page.locator('[data-ocr-lang="ben"]').check()
+  await page.locator('[data-ocr-start]').click()
+  await expect(page.locator('[data-ocr-result]')).toContainText('Text found on 1 page', { timeout: 45_000 })
+  const download = page.waitForEvent('download')
+  await page.locator('[data-ocr-text]').first().click()
+  const text = readFileSync(await (await download).path(), 'utf8')
+  for (const number of ['৪০.০০', '৩০.৪০', '৪,১৯৭.৯৯', '৩,৩৬৩.৮৫', '৯২০']) expect(text).toContain(number)
+  expect(text).not.toMatch(/[0-9]/)
+})
+
 test.describe('offline', () => {
   test.use({ serviceWorkers: 'allow' })
   test('a scan is read with the network cut, once one has been read before', async ({ page, context }, testInfo) => {

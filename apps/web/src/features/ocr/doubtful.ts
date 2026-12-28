@@ -4,7 +4,7 @@ import { ocrKey, type EditDocument, type OcrPage, type OcrWord, type SourceId } 
  * A word the engine was less sure of than this is worth a look. On the test
  * pages nearly half of these were wrong, and one in four hundred above it.
  */
-const DOUBTFUL = 85
+export const DOUBTFUL = 85
 
 export type DoubtfulWord = {
   /** Where its page's text is stored. */

@@ -1,6 +1,8 @@
 import type { OcrImage, OcrLine, OcrPage, OcrWord } from '@margin/pdf-core'
-import type { Page } from 'tesseract.js'
-import { inCells, MIN_CONFIDENCE, type TableReading } from './tables'
+import type { Line, Page } from 'tesseract.js'
+import { DOUBTFUL } from './doubtful'
+import { isOddNumber, tidyNumber } from './numbers'
+import { linesOf, MIN_CONFIDENCE } from './tables'
 
 /** Stricter for things with no letter or digit in them, such as `|` or `~`. */
 const MIN_SYMBOL_CONFIDENCE = 70
@@ -32,15 +34,15 @@ function sizeOf(words: Array<{ text: string; length: number }>, height: number, 
  * how wide a text is at size 1, in the face scans are edited in.
  */
 export function toOcrPage(
-  page: Pick<Page, 'blocks'>, image: Pick<OcrImage, 'toPage' | 'scale'>, languages: string[],
-  measure?: (text: string) => number, tables: TableReading[] = [],
+  read: Line[], image: Pick<OcrImage, 'toPage' | 'scale'>, languages: string[],
+  measure?: (text: string) => number,
 ): OcrPage {
   const [a, b, c, d, e, f] = image.toPage
   const at = (x: number, y: number): { x: number; y: number } =>
     ({ x: a * x + c * y + e, y: b * x + d * y + f })
 
   const lines: OcrLine[] = []
-  for (const line of inCells(page, tables)) {
+  for (const line of read) {
     const words: OcrWord[] = []
     const lengths: Array<{ text: string; length: number }> = []
     const { x0, y0, x1, y1 } = line.baseline
@@ -48,7 +50,8 @@ export function toOcrPage(
     for (const word of line.words) {
       // Bangla vowels arrive in pieces from some engines; one spelling
       // is what makes a search for them match.
-      const text = word.text.normalize('NFC').trim()
+      const said = word.text.normalize('NFC').trim()
+      const text = tidyNumber(said)
       const least = /[\p{L}\p{N}]/u.test(text) ? MIN_CONFIDENCE : MIN_SYMBOL_CONFIDENCE
       if (text === '' || word.confidence < least) continue
       const p = at(word.bbox.x0, word.bbox.y0), q = at(word.bbox.x1, word.bbox.y1)
@@ -57,7 +60,7 @@ export function toOcrPage(
       words.push({
         text,
         box: [Math.min(p.x, q.x), Math.min(p.y, q.y), Math.max(p.x, q.x), Math.max(p.y, q.y)],
-        confidence: Math.round(word.confidence),
+        confidence: Math.min(Math.round(word.confidence), isOddNumber(said, text) ? DOUBTFUL - 1 : 100),
       })
     }
     if (words.length === 0) continue
@@ -83,11 +86,9 @@ export function toOcrPage(
 /** How sure the engine was of the page as a whole, 0 to 100, by the letter. */
 export function certainty(page: Pick<Page, 'blocks'>): number {
   let sum = 0, letters = 0
-  for (const block of page.blocks ?? []) {
-    for (const word of block.paragraphs.flatMap((p) => p.lines).flatMap((l) => l.words)) {
-      sum += word.confidence * word.text.length
-      letters += word.text.length
-    }
+  for (const word of linesOf(page).flatMap((l) => l.words)) {
+    sum += word.confidence * word.text.length
+    letters += word.text.length
   }
   return letters > 0 ? sum / letters : 0
 }

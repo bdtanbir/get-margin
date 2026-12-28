@@ -233,6 +233,7 @@ glyph per character and Bangla needs joined letters (ক্ষ) and reordered vo
 **Built, waiting for review.** Results: `docs/findings/33-ocr-phase-5.md`. The real phone is still to do.
 
 Harder made-up scans afterwards found and fixed tables and columns: `docs/findings/34-ocr-hard-scans.md`.
+Bangla numbers misread as English ones: `docs/findings/35-ocr-bangla-numbers.md`.
 
 - An `/ocr-pdf` page, sitemap entry, README and help text
 - Update the "Does it work on scanned PDFs?" answer

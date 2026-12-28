@@ -39,8 +39,8 @@ const isRead = (lines: Line[] | undefined): boolean =>
   lines?.some((l) => l.words.some((w) => w.confidence >= MIN_CONFIDENCE)) ?? false
 
 /** Whether a cell came back with nothing in it: it may be empty, or missed. */
-export function hasGaps(page: Pick<Page, 'blocks'>, table: RuledTable): boolean {
-  const { cells } = split(linesOf(page), table)
+export function hasGaps(lines: Line[], table: RuledTable): boolean {
+  const { cells } = split(lines, table)
   for (let row = 1; row < table.ys.length; row++) {
     for (let column = 1; column < table.xs.length; column++) {
       if (!isRead(cells.get(row * table.xs.length + column))) return true
@@ -50,18 +50,18 @@ export function hasGaps(page: Pick<Page, 'blocks'>, table: RuledTable): boolean 
 }
 
 /**
- * The page's lines, with its ruled tables put cell by cell, row after row.
+ * A page's lines, with its ruled tables put cell by cell, row after row.
  *
  * The engine goes down a table's columns, so somebody dragging across a row
  * would select the rest of every column on the way. It also overlooks a
  * narrow column now and then: a cell it found nothing in is filled from the
  * reading of the table by itself, which sees them all but reads less well.
  */
-export function inCells(page: Pick<Page, 'blocks'>, readings: TableReading[]): Line[] {
-  return readings.reduce((lines, { table, lines: again }) => {
-    const { cells, rest, first } = split(lines, table)
+export function inCells(lines: Line[], readings: TableReading[]): Line[] {
+  return readings.reduce((before, { table, lines: again }) => {
+    const { cells, rest, first } = split(before, table)
     for (const [cell, found] of split(again, table).cells) if (!isRead(cells.get(cell))) cells.set(cell, found)
     const ordered = [...cells].sort(([a], [b]) => a - b).flatMap(([, l]) => l)
     return [...rest.slice(0, first), ...ordered, ...rest.slice(first)]
-  }, linesOf(page))
+  }, lines)
 }

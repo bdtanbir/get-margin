@@ -1,3 +1,5 @@
+import { inColumns } from '@/features/ocr/columns'
+import { isOddNumber, needsBangla, tidyNumber, withBangla } from '@/features/ocr/numbers'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
@@ -5,7 +7,7 @@ import type { OcrPage } from '@margin/pdf-core'
 import OcrDialog from '@/features/ocr/OcrDialog.vue'
 import OcrBar from '@/features/ocr/OcrBar.vue'
 import { useOcrStore } from '@/features/ocr/ocrStore'
-import { hasGaps, inCells } from '@/features/ocr/tables'
+import { hasGaps, inCells, linesOf } from '@/features/ocr/tables'
 import { toOcrPage } from '@/features/ocr/toOcrPage'
 import { readPage } from '@/features/ocr/readPage'
 import { doubtfulWords, withAnswers } from '@/features/ocr/doubtful'
@@ -304,7 +306,7 @@ describe('toOcrPage', () => {
   const image = { scale: 4, toPage: [0.25, 0, 0, 0.25, 0, 0] as [number, number, number, number, number, number] }
 
   it('converts pixels to points and drops the noise', () => {
-    const out = toOcrPage(result([word('Hello', 95), word('zq', 10), word('|', 50)]), image, ['eng'])
+    const out = toOcrPage(linesOf(result([word('Hello', 95), word('zq', 10), word('|', 50)])), image, ['eng'])
     expect(out.lines).toHaveLength(1)
     expect(out.lines[0]).toMatchObject({ size: 10, baseline: { x: 0, y: 5 }, dir: { x: 1, y: 0 } })
     expect(out.lines[0]!.words).toEqual([{ text: 'Hello', box: [0, 0, 10, 5], confidence: 95 }])
@@ -313,7 +315,7 @@ describe('toOcrPage', () => {
   it('takes the size from how wide the words are, not how tall the row is', () => {
     // 40 px at 4 px a point is 10 pt across, for text 0.8 wide at size 1.
     const size = (measure: (t: string) => number, text = 'Hello') =>
-      toOcrPage(result([word(text, 95)]), image, ['eng'], measure).lines[0]!.size
+      toOcrPage(linesOf(result([word(text, 95)])), image, ['eng'], measure).lines[0]!.size
     expect(size(() => 0.8)).toBeCloseTo(12.5)
     // Nothing like the face it is measured with, or not one it can draw.
     expect(size(() => 0.2)).toBe(10)
@@ -325,7 +327,7 @@ describe('toOcrPage', () => {
   })
 
   it('leaves out a line that was all noise', () => {
-    expect(toOcrPage(result([word('~', 20)]), image, ['eng']).lines).toEqual([])
+    expect(toOcrPage(linesOf(result([word('~', 20)])), image, ['eng']).lines).toEqual([])
   })
 })
 
@@ -334,7 +336,7 @@ describe('a ruled table', () => {
   const lineAt = (y: number, ...words: Array<[text: string, x: number, confidence?: number]>) => ({
     words: words.map(([text, x, confidence = 95]) => ({ text, confidence, bbox: { x0: x, y0: y, x1: x + 20, y1: y + 10 } })),
   })
-  const pageOf = (...lines: unknown[]) => ({ blocks: [{ paragraphs: [{ lines }] }] }) as never
+  const pageOf = (...lines: unknown[]) => lines as never
   const texts = (lines: ReturnType<typeof inCells>) => lines.map((l) => l.words.map((w) => w.text).join(' '))
 
   it('is put row by row where it stands, with a missed cell filled in', () => {
@@ -348,5 +350,81 @@ describe('a ruled table', () => {
   it('is not read twice when every cell has something in it', () => {
     expect(hasGaps(pageOf(lineAt(10, ['a', 10], ['b', 110]), lineAt(60, ['c', 10], ['d', 110])), table)).toBe(false)
     expect(hasGaps(pageOf(lineAt(10, ['a', 10], ['b', 110]), lineAt(60, ['c', 10], ['d', 110, 3])), table)).toBe(true)
+  })
+})
+
+describe('columns', () => {
+  /** Words 40 wide, from each start. */
+  const row = (y: number, ...starts: number[]) => ({
+    words: starts.map((x) => ({ text: `${x}`, confidence: 95, bbox: { x0: x, y0: y, x1: x + 40, y1: y + 10 } })),
+    rowAttributes: { rowHeight: 12 },
+  })
+  const order = (...lines: unknown[]) => inColumns(lines as never).map((l) => `${l.words[0]!.bbox.y0}:${l.words.map((w) => w.text).join(' ')}`)
+  const left = [0, 45, 90, 135], right = [220, 265, 310, 355]
+
+  it('puts the columns of an article one after the other', () => {
+    expect(order(row(0, 100, 145, 190, 235), row(20, ...left, ...right), row(40, ...left, ...right), row(60, ...left), row(80, ...left, ...right)))
+      .toEqual(['0:100 145 190 235', '20:0 45 90 135', '40:0 45 90 135', '60:0 45 90 135', '80:0 45 90 135',
+        '20:220 265 310 355', '40:220 265 310 355', '80:220 265 310 355'])
+  })
+
+  it('takes three columns apart', () => {
+    const third = [440, 485, 530, 575]
+    expect(order(...[0, 20, 40].map((y) => row(y, ...left, ...right, ...third))).map((l) => l.split(' ')[0]))
+      .toEqual(['0:0', '20:0', '40:0', '0:220', '20:220', '40:220', '0:440', '20:440', '40:440'])
+  })
+
+  it('leaves the rows of a table, and ordinary lines, as they are', () => {
+    const table = [0, 20, 40, 60].map((y) => row(y, 0, 45, 90, 300, 420))
+    expect(inColumns(table as never)).toEqual(table)
+    const text = [0, 20, 40].map((y) => row(y, ...left))
+    expect(inColumns(text as never)).toEqual(text)
+  })
+})
+
+describe('Bangla numbers', () => {
+  const lineOf = (y: number, ...words: Array<[text: string, confidence?: number]>) => ({
+    words: words.map(([text, confidence = 95], i) => ({ text, confidence, bbox: { x0: i * 50, y0: y, x1: i * 50 + 40, y1: y + 10 } })),
+  })
+  const text = (lines: ReturnType<typeof withBangla>) => lines.map((l) => l.words.map((w) => w.text).join(' '))
+
+  it('are taken from the Bangla reading where they came out as English', () => {
+    const both = [lineOf(0, ['৪'], ['মিটার'], ['80.00'], ['৪০.৫০']), lineOf(20, ['q']), lineOf(40, ['৬'], ['৭'])] as never
+    const alone = [lineOf(0, ['৪'], ['মিটার'], ['৪০.০০', 73], ['৪০.৫০']), lineOf(20, ['৭']), lineOf(40, ['৬'], ['৭'])] as never
+    expect(needsBangla(both)).toBe(true)
+    const fixed = withBangla(both, alone)
+    expect(text(fixed)).toEqual(['৪ মিটার ৪০.০০ ৪০.৫০', '৭', '৬ ৭'])
+    expect(fixed[0]!.words[2]!.confidence).toBe(73)
+  })
+
+  it('are found even where most of their row was misread, by the rows about it', () => {
+    const row = (y: number) => lineOf(y, ['১'], ['৮৬.৪০'], ['৮৬.৪০'])
+    const both = [row(0), lineOf(20, ['৪'], ['3'], ['80.00']), row(40)] as never
+    const alone = [row(0), lineOf(20, ['৪'], ['১'], ['8০.০০', 73]), row(40)] as never
+    expect(text(withBangla(both, alone))[1]).toBe('৪ ১ 8০.০০')
+    expect(tidyNumber('8০.০০')).toBe('৪০.০০')
+  })
+
+  it('keep the surer of two Bangla readings', () => {
+    const both = [lineOf(0, ['১৭২৮.০০', 69], ['৭২০', 81])] as never
+    const alone = [lineOf(0, ['১,৭২৮.০০', 90], ['৭২', 67])] as never
+    expect(text(withBangla(both, alone))).toEqual(['১,৭২৮.০০ ৭২০'])
+  })
+
+  it('leave English numbers alone, among English ones or read as English again', () => {
+    expect(needsBangla([lineOf(0, ['Rate'], ['80.00'], ['12.50'])] as never)).toBe(false)
+    const phone = [lineOf(0, ['ফোন'], ['01711'], ['৫'], ['জন'])] as never
+    expect(text(withBangla(phone, phone))).toEqual(['ফোন 01711 ৫ জন'])
+  })
+
+  it('are put right where the slip is plain, and nothing else is touched', () => {
+    const cases = {
+      '8৪২,৫৪৮': '৪২,৫৪৮', '8৫,৯৩১': '৪৫,৯৩১', '৪37': '837', '৩,৩৬৩,.৮৫': '৩,৩৬৩.৮৫', '৩,৩৬৩.,৮৫': '৩,৩৬৩.৮৫', '৪,৩৬৮,৮৫': '৪,৩৬৮.৮৫', '৭৮:৮০': '৭৮.৮০', '৯:৮২': '৯.৮২',
+      '১০:৩০': '১০:৩০', '৯:৪৫': '৯:৪৫', '১,২৩,৪৫৬': '১,২৩,৪৫৬', '১২,১৩': '১২,১৩', '21/08/2025': '21/08/2025', '৪র্থ': '৪র্থ', 'A4': 'A4', '10:75': '10:75',
+    }
+    expect(Object.keys(cases).map(tidyNumber)).toEqual(Object.values(cases))
+    expect(isOddNumber('৭৮:৮০', '৭৮.৮০')).toBe(true)
+    expect(isOddNumber('৮৪,২০', '৮৪,২০')).toBe(true)
+    expect(isOddNumber('৪,৩৬৮.৮৫', '৪,৩৬৮.৮৫')).toBe(false)
   })
 })

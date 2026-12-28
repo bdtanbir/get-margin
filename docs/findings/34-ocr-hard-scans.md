@@ -36,9 +36,7 @@ step. That was a fault in the export, fixed too.
 
 ## Still wrong
 
-- Small print in a low-resolution scan loses decimal points, and with both languages
-  chosen a Bangla ৪ can come out as 8: 40.00 was read as 80.00. All the wrong numbers
-  on the bill were on the list of words to check.
+- Misread Bangla numbers: mostly fixed since, see `35-ocr-bangla-numbers.md`.
 - ঋণ is read as খণ, and was not on that list in one of two scans.
 - Tables without lines, or slanted in a photo, are not put into cells.
 

@@ -1,9 +1,11 @@
 import type { OcrImage, OcrPage } from '@margin/pdf-core'
-import type { PSM } from 'tesseract.js'
+import type { Page, PSM, RecognizeOptions } from 'tesseract.js'
 import { OCR_ENGINE_VERSION, type OcrLanguage } from './languages'
 import { familyToWrite, loadFont, measureText } from '@/lib/fonts'
 import { familyForLine } from '@/lib/fontMatch'
-import { hasGaps, linesOf, type TableReading } from './tables'
+import { inColumns } from './columns'
+import { needsBangla, withBangla } from './numbers'
+import { hasGaps, inCells, linesOf, type TableReading } from './tables'
 import { certainty, toOcrPage } from './toOcrPage'
 
 /** Most pages take a second or two. This is a page that will never finish. */
@@ -40,7 +42,8 @@ export async function startOcrEngine(languages: OcrLanguage[], signal: AbortSign
   const failed = new Promise<never>((_, reject) => { fail = reject })
   failed.catch(() => {})
 
-  const starting = createWorker(languages, 1, {
+  // A copy: the library adds to the list it is given, and ours may be frozen.
+  const starting = createWorker([...languages], 1, {
     workerPath: `${base}/worker.min.js`,
     corePath: base,
     langPath: base,
@@ -79,32 +82,45 @@ export async function startOcrEngine(languages: OcrLanguage[], signal: AbortSign
   const layout = (mode: PSM): Promise<unknown> => within(
     worker.setParameters({ tessedit_pageseg_mode: mode }), START_TIMEOUT_MS, 'The text recognizer did not start.',
   )
-  // Left alone, the library takes a page for one block of text: it reads
-  // straight across two columns, and makes nonsense of a table.
-  await layout(Mode.AUTO)
+  const recognize = async (picture: Blob, options: Partial<RecognizeOptions> = {}): Promise<Page> =>
+    (await within(worker.recognize(picture, options, { text: false, blocks: true }), PAGE_TIMEOUT_MS, 'This page took too long to read.')).data
+  const speak = async (which: OcrLanguage[]): Promise<void> => {
+    await within(worker.reinitialize(which.join('+')), START_TIMEOUT_MS, 'The text recognizer did not start.')
+    await layout(Mode.SINGLE_COLUMN)
+  }
+  // Straight across the page: it can look for columns itself, but then it
+  // overlooks narrow ones. See `inColumns`. Left alone, the library takes a
+  // page for one even block, and makes nonsense of a table.
+  await layout(Mode.SINGLE_COLUMN)
   return {
     async read(image, progress) {
       onProgress = progress
       const picture = new Blob([image.bytes as BlobPart], { type: 'image/x-portable-graymap' })
-      const { data } = await within(
-        worker.recognize(picture, {}, { text: false, blocks: true }), PAGE_TIMEOUT_MS, 'This page took too long to read.',
-      )
+      const data = await recognize(picture)
+      // Anything read again is a small part of the work, and starts from 0.
+      onProgress = () => {}
+      let lines = linesOf(data)
+      if (languages.length > 1 && languages.includes('ben') && needsBangla(lines)) {
+        await speak(['ben'])
+        lines = withBangla(lines, linesOf(await recognize(picture)))
+        await speak(languages)
+      }
       const tables: TableReading[] = []
       for (const table of image.tables) {
         const reading: TableReading = { table, lines: [] }
         tables.push(reading)
-        if (!hasGaps(data, table)) continue
+        if (!hasGaps(lines, table)) continue
         const { xs, ys } = table
         const rectangle = { left: xs[0]!, top: ys[0]!, width: xs.at(-1)! - xs[0]!, height: ys.at(-1)! - ys[0]! }
         await layout(Mode.SINGLE_BLOCK)
-        const again = await within(
-          worker.recognize(picture, { rectangle }, { text: false, blocks: true }), PAGE_TIMEOUT_MS, 'This page took too long to read.',
-        )
-        await layout(Mode.AUTO)
-        reading.lines = linesOf(again.data)
+        reading.lines = linesOf(await recognize(picture, { rectangle }))
+        await layout(Mode.SINGLE_COLUMN)
       }
       return {
-        page: toOcrPage(data, image, languages, (text) => measureText(text, familyToWrite(text, FACE), 100) / 100, tables),
+        page: toOcrPage(
+          inCells(inColumns(lines), tables), image, languages,
+          (text) => measureText(text, familyToWrite(text, FACE), 100) / 100,
+        ),
         certainty: certainty(data),
       }
     },
