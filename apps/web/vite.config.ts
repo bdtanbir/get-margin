@@ -235,10 +235,9 @@ export default defineConfig({
             handler: 'CacheFirst',
             options: {
               cacheName: 'margin-wasm',
-              // MuPDF, and HarfBuzz once Bangla is written. Twice over: a
-              // build deployed while a tab is open leaves the old hash in
-              // use until that tab reloads.
-              expiration: { maxEntries: 4 },
+              // Two: a build deployed while a tab is open leaves the old
+              // hash in use until that tab reloads.
+              expiration: { maxEntries: 2 },
               cacheableResponse: { statuses: [0, 200] },
             },
           },
@@ -270,9 +269,20 @@ export default defineConfig({
   },
   worker: { format: 'es' },
   optimizeDeps: {
-    // The WASM packages must not be pre-bundled — esbuild mangles their loaders,
-    // and the dev server stops on harfbuzzjs's top-level await.
-    exclude: ['mupdf', 'harfbuzzjs'],
+    // A WASM package must not be pre-bundled — esbuild mangles its loader.
+    exclude: ['mupdf'],
   },
-  build: { target: 'es2022' },
+  build: {
+    target: 'es2022',
+    // About 13 KB less, gzipped, than the default. It takes a few seconds more.
+    minify: 'terser',
+    rollupOptions: {
+      treeshake: {
+        // MuPDF runs in the worker. The page uses small helpers that stand in
+        // the same files as code that needs it, and importing MuPDF is enough
+        // to load all 10 MB, unless told that an unused import may go.
+        moduleSideEffects: (id) => !id.includes('/node_modules/mupdf/'),
+      },
+    },
+  },
 })

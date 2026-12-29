@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { cva } from 'class-variance-authority'
-import { cn } from './cn'
 import Spinner from './Spinner.vue'
 
 const props = withDefaults(defineProps<{
@@ -41,7 +40,7 @@ function onClick(e: MouseEvent): void {
 <template>
   <button
     type="button"
-    :class="cn(button({ variant: props.variant, size: props.size }))"
+    :class="button({ variant: props.variant, size: props.size })"
     :disabled="isBlocked"
     :aria-busy="props.loading ? 'true' : undefined"
     @click="onClick"

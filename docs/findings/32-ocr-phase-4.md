@@ -10,6 +10,7 @@ All pages used here were made for the test. No real scans yet.
 - Two faces are bundled, Noto Sans Bengali and Noto Serif Bengali (400 and 700).
   They download only when used. Text with Bangla in a family that has none moves
   to the nearer of the two, on screen and in the file alike.
+- (Since replaced: MuPDF now joins the letters itself, see `38-app-size.md`.)
 - HarfBuzz joins the letters. MuPDF has a copy inside but no way to call it from
   JavaScript, so `harfbuzzjs` was added (MIT, 181 KB gzipped). It is loaded only
   when a document with Bangla in it is exported.

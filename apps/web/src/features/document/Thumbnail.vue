@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { pageViewSize } from '@margin/transform'
 import { useViewportStore } from '@/stores/viewport'
 import type { PageState } from '@/stores/document'
-import { cn } from '@/ui/cn'
+import { clsx } from 'clsx'
 
 // Props are `{ page, index, active }` — deliberately no `bitmap` prop.
 // `index` is the page's position in `pageOrder` (display order), NOT
@@ -69,9 +69,9 @@ function paintBitmap(el: HTMLCanvasElement | null): void {
   >
     <div
       data-testid="thumb-frame"
-      :class="cn(
-        'w-full overflow-hidden rounded-sheet bg-surface ring-1 transition-shadow duration-fast',
-        props.active ? 'ring-2 ring-accent' : 'ring-border group-hover:ring-border-strong',
+      :class="clsx(
+        'w-full overflow-hidden rounded-sheet bg-surface transition-shadow duration-fast',
+        props.active ? 'ring-2 ring-accent' : 'ring-1 ring-border group-hover:ring-border-strong',
       )"
       :style="{ aspectRatio: ratio }"
     >

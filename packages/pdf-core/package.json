@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": "./src/index.ts"
   },
@@ -11,11 +12,11 @@
   },
   "dependencies": {
     "@margin/transform": "workspace:*",
-    "harfbuzzjs": "1.6.4",
     "mupdf": "^1.26.0"
   },
   "devDependencies": {
     "@types/pngjs": "^6.0.5",
+    "harfbuzzjs": "1.6.4",
     "pdf-lib": "^1.17.1",
     "pixelmatch": "^6.0.0",
     "pngjs": "^7.0.0"

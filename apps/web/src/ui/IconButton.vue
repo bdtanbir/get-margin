@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { cva } from 'class-variance-authority'
-import { cn } from './cn'
 
 const props = withDefaults(defineProps<{
   /** Required: this control has no visible text, so it has no accessible name without one. */
@@ -32,7 +31,7 @@ const btn = cva(
 <template>
   <button
     type="button"
-    :class="cn(btn({ size: props.size, active: !!props.active }))"
+    :class="btn({ size: props.size, active: !!props.active })"
     :aria-label="props.label"
     :aria-pressed="props.active === undefined ? undefined : (props.active ? 'true' : 'false')"
     :disabled="props.disabled"

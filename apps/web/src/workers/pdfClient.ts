@@ -5,7 +5,6 @@ import type {
   DocumentMetadata, CompressionPreset, CompressionResult, FindOptions, Match,
   RasterFormat, RasterisedPage, OcrImage, OcrPage,
 } from '@margin/pdf-core'
-import { needsShaping } from '@margin/pdf-core'
 // Side-effect import: registers the `rgba` transfer handler on this end of
 // the boundary. Must also be imported by pdf.worker.ts — see that file's
 // comment in transferHandlers.ts for why both ends need it.
@@ -223,12 +222,6 @@ export function createPdfClient(): PdfClient {
   // message — until `new Worker(...)` above has returned control to this
   // synchronous block, so there is no interleaving in which the ready
   // signal could arrive before this listener is registered.
-  /** Bangla needs its shaper in the worker before anything is exported. */
-  const readyToWrite = async (editDoc: EditDocument | undefined): Promise<void> => {
-    const texts = Object.values(editDoc?.objects ?? {}).map((o) => ('text' in o ? String(o.text) : ''))
-    if (needsShaping(texts.join(' '))) await remote.loadShaper()
-  }
-
   const ready = new Promise<void>((resolve, reject) => {
     const cleanup = (): void => {
       worker.removeEventListener('message', onReady)
@@ -348,7 +341,6 @@ export function createPdfClient(): PdfClient {
 
     async compress(preset, editDoc, fonts) {
       await ready
-      await readyToWrite(editDoc)
       return withTimeout(
         remote.compress(preset, editDoc, fonts),
         EXPORT_TIMEOUT_MS,
@@ -358,7 +350,6 @@ export function createPdfClient(): PdfClient {
 
     async save(editDoc, fonts, onProgress, onStripped, protection, removeProtection) {
       await ready
-      await readyToWrite(editDoc)
       // Comlink.proxy so the worker can CALL these rather than receiving a
       // structured clone of them (functions do not clone).
       const progress = onProgress ? Comlink.proxy(onProgress) : undefined
@@ -387,7 +378,6 @@ export function createPdfClient(): PdfClient {
 
     async regionCrop(editDoc, pageId, rect, scale, fonts) {
       await ready
-      await readyToWrite(editDoc)
       return remote.regionCrop(editDoc, pageId, rect, scale, fonts)
     },
 
@@ -458,6 +448,17 @@ let shared: PdfClient | undefined
 export function getPdfClient(): PdfClient {
   shared ??= createPdfClient()
   return shared
+}
+
+/**
+ * Download the engine before anyone asks for it: the first document opens
+ * sooner, and the service worker has it for working offline. It is only
+ * fetched. The worker is what compiles it, once there is a document.
+ */
+export function fetchEngineEarly(): void {
+  const url = new URL('../../../../packages/pdf-core/node_modules/mupdf/dist/mupdf-wasm.wasm', import.meta.url)
+  // Offline, or on a lost connection, opening a document says what is wrong.
+  fetch(url).then((r) => r.arrayBuffer()).catch(() => {})
 }
 
 /** Closes the shared client's document if one was ever created. No-ops otherwise. */

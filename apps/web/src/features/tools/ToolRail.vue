@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { CircleHelp, PanelLeftClose, PanelLeftOpen } from 'lucide-vue-next'
 import Tooltip from '@/ui/Tooltip.vue'
-import { cn } from '@/ui/cn'
+import { clsx } from 'clsx'
 import { useToolsStore } from '@/stores/tools'
 import { useDialogsStore } from '@/stores/dialogs'
 import ToolPreview from './ToolPreview.vue'
@@ -38,7 +38,7 @@ const expanded = ref(true)
  * the rail is open.
  */
 const row = (active: boolean): string =>
-  cn(
+  clsx(
     'flex h-8 w-full shrink-0 items-center gap-3 overflow-hidden rounded-control px-[7px]',
     'text-left text-[13px] transition-colors duration-fast',
     active
@@ -48,7 +48,7 @@ const row = (active: boolean): string =>
 
 /** The label: always there, faded with the width rather than added and removed. */
 const label = (): string =>
-  cn(
+  clsx(
     'truncate whitespace-nowrap transition-opacity duration-200 motion-reduce:transition-none',
     expanded.value ? 'opacity-100' : 'opacity-0',
   )

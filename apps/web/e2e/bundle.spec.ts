@@ -105,8 +105,13 @@ const BUDGET = {
    * from the OS, and runs with no network. The 3% headroom above is the
    * same margin the other two carry — room for a feature, not for a
    * dependency nobody noticed.
+   *
+   * Raised from 272 KB when OCR landed. The code was already 324 KB before
+   * OCR, so the old bound had been failing for a while and guarded nothing.
+   * It measured 304 KB with OCR in and the unused code cut; see
+   * docs/findings/38-app-size.md for what was cut and what is left.
    */
-  app: 272 * KB,
+  app: 312 * KB,
   /**
    * MuPDF. It is the product -- there is no version of this app that reads
    * PDFs without it -- so this bound exists to catch it changing, not in

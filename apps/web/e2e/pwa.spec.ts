@@ -108,11 +108,9 @@ test.describe('offline', () => {
   /**
    * OFFLINE FROM THE SECOND VISIT, and the second visit is not incidental.
    *
-   * MuPDF's 10 MB wasm is in the MAIN bundle, not only the worker's --
-   * `@margin/pdf-core` re-exports modules that `import * as mupdf`, so the
-   * binary is instantiated on every page load whether or not a document is
-   * open. The app therefore cannot boot at all without it, cached or
-   * fetched.
+   * The page fetches MuPDF's 10 MB wasm as soon as it is up, without
+   * compiling it (`fetchEngineEarly`), so that it is cached here before
+   * there is a document to open.
    *
    * On a FIRST visit that fetch is already in flight before the service
    * worker has installed, activated and claimed the page, so it never
@@ -149,6 +147,27 @@ test.describe('offline', () => {
     // page, and not a blank document.
     await expect(page.locator('[data-empty-state]')).toBeVisible()
     await context.setOffline(false)
+  })
+
+  /**
+   * One unused import of MuPDF in the page is enough to compile all of it
+   * there, on every visit, and to keep the page blank until it has arrived.
+   * Only the worker may. See `treeshake` in vite.config.ts.
+   */
+  test('the page itself never compiles the PDF engine', async ({ page }) => {
+    await page.addInitScript(() => {
+      const seen: string[] = []
+      Object.assign(window, { compiled: seen })
+      for (const name of ['compile', 'compileStreaming', 'instantiate', 'instantiateStreaming'] as const) {
+        const real = WebAssembly[name] as (...args: unknown[]) => unknown
+        Object.assign(WebAssembly, { [name]: (...args: unknown[]) => { seen.push(name); return real(...args) } })
+      }
+    })
+    const engine = page.waitForResponse((r) => r.url().includes('mupdf-wasm'))
+    await page.goto('/')
+    await expect(page.locator('[data-empty-state]')).toBeVisible()
+    await (await engine).finished()
+    expect(await page.evaluate(() => (window as unknown as { compiled: string[] }).compiled)).toEqual([])
   })
 
   /**

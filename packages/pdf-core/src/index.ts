@@ -52,7 +52,7 @@ export {
   faceKey, weightOf, nearestWeight, WEIGHTS, REGULAR_WEIGHT, BOLD_THRESHOLD,
   type FaceStyle, type Weight, type FontProvider,
 } from './write/fonts.js'
-export { letters, needsShaping, loadShaper } from './write/shape.js'
+export { letters, needsShaping } from './write/shape.js'
 export {
   stripActiveContent, anythingStripped, nothingStripped, type StrippedContent,
 } from './write/sanitize.js'

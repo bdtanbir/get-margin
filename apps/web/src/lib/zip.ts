@@ -1,4 +1,4 @@
-import { zip } from 'fflate'
+import { zipSync } from 'fflate'
 
 export type ZipEntry = { name: string; data: Uint8Array }
 
@@ -13,10 +13,8 @@ export type ZipEntry = { name: string; data: Uint8Array }
  * compressed, so deflating them again costs CPU and a stall on the main
  * thread for a percent or two of size.
  */
-export function zipFiles(entries: ZipEntry[]): Promise<Uint8Array> {
+export async function zipFiles(entries: ZipEntry[]): Promise<Uint8Array> {
   const input: Record<string, [Uint8Array, { level: 0 }]> = {}
   for (const entry of entries) input[entry.name] = [entry.data, { level: 0 }]
-  return new Promise((resolve, reject) => {
-    zip(input, (err, out) => (err ? reject(err) : resolve(out)))
-  })
+  return zipSync(input)
 }

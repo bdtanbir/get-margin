@@ -3,7 +3,7 @@ import {
   cropImage, cropEditedRegion,
   listFields,
   readMetadata, recompressImages, repairMissingGlyphs,
-  findInPage, loadShaper, missingGlyphsFor, renderWithoutLines,
+  findInPage, missingGlyphsFor, renderWithoutLines,
   imageCoverage, nativeCharCount, ocrImage, ocrKey,
   type EditDocument, type PageQuadIndex, type PageImageIndex, type SourceId,
   type StrippedContent,
@@ -601,11 +601,6 @@ export class PdfService {
       }
     }
     return { matches, capped: false }
-  }
-
-  /** Needed once before exporting Bangla. See pdf-core's loadShaper. */
-  loadShaper(): Promise<void> {
-    return loadShaper()
   }
 
   /**

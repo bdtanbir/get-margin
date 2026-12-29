@@ -80,7 +80,6 @@ will be deleted. Nothing is uploaded until you agree.
 - **Frontend:** Vue 3, Vite, Tailwind CSS, TypeScript
 - **PDF engine:** MuPDF.js (WebAssembly) in a Web Worker
 - **OCR:** Tesseract.js, self-hosted and run in the browser
-- **Bangla text:** HarfBuzz, for joined letters in exported files
 - **Offline / install:** `vite-plugin-pwa` service worker and web app manifest
 - **Testing:** Vitest (including golden-file PDF rendering tests) and Playwright
 - **Monorepo:** pnpm workspaces (`apps/web`, `packages/pdf-core`, and more)

@@ -7,6 +7,7 @@ import { reporter } from './lib/telemetry/reporter'
 import { installPwaUpdates } from './lib/pwa/updates'
 import { consumeLaunchedFile } from './lib/pwa/launchQueue'
 import { useDocumentStore } from './stores/document'
+import { fetchEngineEarly } from './workers/pdfClient'
 import './app/styles/tokens.css'
 
 const app = createApp(App)
@@ -49,6 +50,7 @@ initTelemetry()
 installPwaUpdates(registerSW)
 
 app.use(createPinia()).mount('#app')
+fetchEngineEarly()
 
 /**
  * Take the file the OS launched us with, if any.
