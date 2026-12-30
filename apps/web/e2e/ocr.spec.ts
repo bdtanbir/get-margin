@@ -57,6 +57,8 @@ test('a scan is read on the device, and its text can be copied and found', async
   await page.mouse.down()
   await page.mouse.move(...at(268, 87), { steps: 8 })
   await page.mouse.up()
+  // The browser's own selection would be copied in place of ours.
+  expect(await page.evaluate(() => String(window.getSelection()))).toBe('')
   const copied = await page.evaluate(() => new Promise<string>((resolve) => {
     document.addEventListener('copy', (e) => resolve(e.clipboardData!.getData('text/plain')), { once: true })
     document.execCommand('copy')

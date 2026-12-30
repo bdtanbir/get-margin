@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { nanoid } from 'nanoid'
-import { useEventListener } from '@vueuse/core'
+import { useElementSize, useEventListener } from '@vueuse/core'
 import {
   Copy, ClipboardCopy, Trash2, BringToFront, SendToBack, Lock, LockOpen,
   Highlighter, Underline, Strikethrough, SquareSlash, Bold, Italic, Link2, Move,
@@ -35,8 +35,17 @@ const edits = useEditsStore()
 const selection = useSelectionStore()
 const vp = useViewportStore()
 
-/** How far above the selection box the toolbar floats, in CSS pixels. */
-const GAP_PX = 44
+/** Between the selection box and the toolbar, in CSS pixels. */
+const GAP_PX = 6
+
+/** One row of buttons, until the toolbar has been measured. */
+const ROW_PX = 38
+
+/** The least it is squeezed to, on a page zoomed far out: four buttons a row. */
+const MIN_WIDTH_PX = 150
+
+const bar = ref<HTMLElement>()
+const { height } = useElementSize(bar, undefined, { box: 'border-box' })
 
 /** Offset applied to a duplicate so it does not hide under the original. */
 const DUPLICATE_OFFSET_PT = 12
@@ -48,15 +57,28 @@ const selected = computed(() => {
 })
 
 /**
- * Above a point, pulled left as far as it takes to end inside the page: at
- * the right-hand edge the last buttons were out of sight. The percentage is
- * of the toolbar's own width, so nothing has to be measured.
+ * Above a box, pulled left as far as it takes to end inside the page: at the
+ * right-hand edge the last buttons were out of sight. The percentage is of
+ * the toolbar's own width.
+ *
+ * On a phone the page is narrower than the toolbar, so it wraps. And above
+ * the first line of a page there may be no room, where it was cut off with
+ * nowhere left to scroll: there it goes below, if the page has room there.
  */
-function floatAt(x: number, y: number): Record<string, string> {
-  const room = pageSizePt(props.page.geometry).w * props.zoom - x
+function floatAt(x: number, y: number, bottom: number): Record<string, string> {
+  const page = pageSizePt(props.page.geometry)
+  const room = page.w * props.zoom - x
+  const tall = height.value || ROW_PX
+  const above = y - GAP_PX - tall
+  const below = bottom + GAP_PX
+  // Short by no more than the gap, it touches the box, which beats covering
+  // the lines underneath.
+  const fits = above >= -2 * GAP_PX || below + tall > page.h * props.zoom
+  const top = fits ? Math.max(0, above) : below
   return {
     left: `${x}px`,
-    top: `${y - GAP_PX}px`,
+    top: `${top}px`,
+    maxWidth: `${Math.max(page.w * props.zoom, MIN_WIDTH_PX)}px`,
     transform: `translateX(max(${-x}px, min(0px, calc(${room}px - 100%))))`,
   }
 }
@@ -65,7 +87,7 @@ const style = computed(() => {
   const o = selected.value
   if (!o) return {}
   const b = objectViewRect(o, props.page.geometry, props.zoom)
-  return floatAt(b.x, b.y)
+  return floatAt(b.x, b.y, b.y + b.h)
 })
 
 /** Objects sharing this page, which is what front/back are relative to. */
@@ -172,7 +194,7 @@ const MARKUP_COLOURS = {
   strikeout: [0.85, 0.1, 0.1] as [number, number, number],
 }
 
-/** Where the text-markup toolbar floats: just above the first selected quad. */
+/** Where the text-markup toolbar floats: just above the first selected quad, or below the last. */
 const textStyle = computed(() => {
   const q = selection.selectedQuads[0]
   if (!q) return {}
@@ -180,7 +202,8 @@ const textStyle = computed(() => {
   // page at `zoom` scale, so view pixels are points * zoom directly.
   const left = Math.min(q[0], q[4]) * props.zoom
   const top = Math.min(q[1], q[3]) * props.zoom
-  return floatAt(left, top)
+  const bottom = Math.max(...selection.selectedQuads.flatMap((s) => [s[1], s[3], s[5], s[7]])) * props.zoom
+  return floatAt(left, top, bottom)
 })
 
 /**
@@ -620,8 +643,9 @@ function toggleLock(): void {
   -->
   <div
     v-if="textSelected"
+    ref="bar"
     data-markup-toolbar
-    class="pointer-events-auto absolute z-30 flex w-max items-center gap-0.5 rounded-control
+    class="pointer-events-auto absolute z-30 flex w-max flex-wrap items-center gap-0.5 rounded-control
            border border-border bg-surface-raised px-1 py-0.5 shadow-high"
     :style="textStyle"
     @pointerdown.stop
@@ -693,8 +717,9 @@ function toggleLock(): void {
 
   <div
     v-if="selected"
+    ref="bar"
     data-selection-toolbar
-    class="pointer-events-auto absolute z-30 flex w-max items-center gap-0.5 rounded-control
+    class="pointer-events-auto absolute z-30 flex w-max flex-wrap items-center gap-0.5 rounded-control
            border border-border bg-surface-raised px-1 py-0.5 shadow-high"
     :style="style"
     @pointerdown.stop

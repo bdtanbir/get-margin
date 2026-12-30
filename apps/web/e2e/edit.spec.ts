@@ -91,7 +91,7 @@ test.describe('editing', () => {
   test('places text and keeps a typing burst to one undo step', async ({ page }) => {
     await openFixture(page)
 
-    await page.getByRole('button', { name: 'Text' }).first().click()
+    await page.getByRole('button', { name: 'Text', exact: true }).first().click()
     await drawOn(page, { x: 60, y: 240 }, { x: 260, y: 270 })
 
     const editor = page.locator('[data-text-editor]')
@@ -149,7 +149,7 @@ test.describe('editing', () => {
  */
 test('text being edited is drawn once, and can be reopened', async ({ page }) => {
   await openFixture(page)
-  await page.getByRole('button', { name: 'Text' }).first().click()
+  await page.getByRole('button', { name: 'Text', exact: true }).first().click()
 
   // Captured while the Text tool is still active: the draw surface only
   // exists for a drawing tool, and creating the frame switches back to
@@ -185,10 +185,11 @@ test('text being edited is drawn once, and can be reopened', async ({ page }) =>
   await expect(editor).toHaveCount(0)
   expect(await drawn()).toEqual({ svg: 1, dom: 0 })
 
-  // And it can be edited again. The selection box covers the object, so this
-  // double-click lands on that box rather than on the glyphs -- the case
-  // that used to do nothing at all.
-  await page.mouse.dblclick(box.x + 100, box.y + 255)
+  // And it can be edited again. The first click selects the object, and the
+  // selection box then covers it, so the second lands on that box rather than
+  // on the glyphs -- the case that used to do nothing at all.
+  const words = (await page.locator('[data-object-id]').boundingBox())!
+  await page.mouse.dblclick(words.x + words.width / 2, words.y + words.height / 2)
   await expect(editor).toHaveCount(1)
 })
 
@@ -282,11 +283,14 @@ test('double-clicking the document’s own text opens it for editing', async ({ 
   const input = page.locator('[data-patch-input]')
   await expect(input).toBeVisible()
   // The line's own words, ready to be replaced by typing.
-  expect(await input.inputValue()).not.toBe('')
+  await expect(input).not.toHaveText('')
 })
 
 test('double-clicking blank page opens nothing', async ({ page }) => {
   await openFixture(page)
+  // The app opens on Edit text, where a double-click is not a shortcut.
+  await page.getByRole('button', { name: 'Select', exact: true }).first().click()
+  await expect(page.locator('[data-patch-layer]')).toHaveCount(0)
   const canvas = page.getByRole('img', { name: 'Page 1', exact: true }).first()
   const box = (await canvas.boundingBox())!
 

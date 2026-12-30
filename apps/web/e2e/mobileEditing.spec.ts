@@ -5,6 +5,11 @@ const FIXTURE = fileURLToPath(
   new URL('../../../packages/pdf-core/test/fixtures/multi-page.pdf', import.meta.url),
 )
 
+/** Enough text on the page to select some. */
+const WORDY = fileURLToPath(
+  new URL('../../../packages/pdf-core/test/fixtures/mixed-fonts.pdf', import.meta.url),
+)
+
 /**
  * Every editing gesture on a phone competes with the scroller.
  *
@@ -145,4 +150,32 @@ test.describe('properties are asked for, not volunteered', () => {
     await expect(page.locator('[data-inspector-sheet]')).toBeHidden()
     await expect(page.locator('[data-selection]')).toBeVisible()
   })
+})
+
+/**
+ * The toolbar over selected text is wider than a phone's page, and above the
+ * first line there is no room for it. Redact is its last button, and was off
+ * the screen with nothing to scroll.
+ */
+test('every button over selected text is on the screen, even on the first line', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone', PHONE_ONLY)
+  await page.goto('/')
+  await page.setInputFiles('input[type=file]', WORDY)
+  const line = page.locator('[data-patch-target]').first()
+  await expect(line).toBeVisible()
+  const at = (await line.boundingBox())!
+  await page.getByRole('button', { name: 'Select', exact: true }).first().click()
+  await page.mouse.move(at.x + 2, at.y + at.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(at.x + at.width * 0.6, at.y + at.height / 2, { steps: 5 })
+  await page.mouse.up()
+
+  const buttons = page.locator('[data-markup-toolbar] button')
+  await expect(buttons).toHaveCount(9)
+  for (const button of await buttons.all()) await expect(button).toBeInViewport({ ratio: 1 })
+  // And the words it is about are not under it.
+  const bar = (await page.locator('[data-markup-toolbar]').boundingBox())!
+  expect(bar.y >= at.y + at.height || bar.y + bar.height <= at.y).toBe(true)
+  await page.locator('[data-redact]').click()
+  await expect(page.locator('[data-object-id]')).toHaveCount(1)
 })

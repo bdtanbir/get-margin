@@ -116,6 +116,13 @@ export function useTextSelection(
     if (!idx || !start) return
     const from = charAt(idx, start.x, start.y)
     if (!from) return
+    // The browser's own selection wins when copying, so this drag must not
+    // leave one: Safari's took in blank lines nobody sees, and copied those.
+    // For the whole drag, and on the document, because it starts one from
+    // whatever the pointer crosses.
+    window.getSelection()?.removeAllRanges()
+    const refuse = (s: Event): void => s.preventDefault()
+    document.addEventListener('selectstart', refuse)
     // The page under the pointer owns the selection, together with the
     // index its refs address -- never whichever page's index landed last.
     selection.begin(page(), idx, from)
@@ -127,7 +134,7 @@ export function useTextSelection(
         const to = charAt(idx, p.x, p.y)
         if (to) selection.extend(to)
       },
-      onEnd: () => {},
+      onEnd: () => document.removeEventListener('selectstart', refuse),
     })
     begin(e)
   }
