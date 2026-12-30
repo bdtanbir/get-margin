@@ -1,7 +1,7 @@
 # Safari and Firefox
 
 Run in the engines, not the shops' own builds: WebKit 27.2 (Safari's engine; desktop and
-iPhone 13 size) and Firefox 162, both driven by Playwright. No real iPhone was used.
+iPhone 13 size) and Firefox 162, both driven by Playwright. A real iPhone was tried after.
 
 ## Reading scans
 
@@ -15,6 +15,14 @@ English and Bangla in Chrome, Firefox and WebKit. The text was the same to the l
 A Bangla line retyped and downloaded reads back the same from all three. In WebKit at iPhone
 size, 18 pages of a 100-page scan took 40 s with no crash, Stop answered at once, and read
 text came back after a reload.
+
+## On a real iPhone
+
+On 30 December 2026, in Safari on iOS 18.7, a 10-page scan was read to the end in English and
+Bangla, and the tab did not close. The time it took and longer files were not measured.
+
+To repeat it on a local network, serve the build over https: on a plain http address the
+browser has no `crypto.subtle`, and no PDF can be opened.
 
 ## Found and fixed
 
